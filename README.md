@@ -254,7 +254,7 @@ If you find LiveDraft useful in your research, please consider citing it. The ar
 LiveDraft builds on [vLLM](https://github.com/vllm-project/vllm),
 [LiveStar](https://arxiv.org/abs/2511.05299),
 [InternVL](https://github.com/OpenGVLab/InternVL), and
-[Qwen3-VL](https://github.com/QwenLM/Qwen3-VL). We evaluate on OmniStar-RNG,
+[Qwen3-VL](https://github.com/QwenLM/Qwen3-VL). We evaluate on [OmniStar-RNG](https://github.com/sotayang/LiveStar),
 [LiveSports-3K](https://github.com/showlab/livecc),
 [LivingScreen](https://arxiv.org/abs/2606.04701), and
 [GameWorld](https://github.com/gameworld-project/gameworld). We thank their authors for

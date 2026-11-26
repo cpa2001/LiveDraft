@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "kind": "native_baseline",
+  "model_id": "qwen3-vl-32b-instruct-fp8",
+  "runtime": "upstream",
+  "max_steps": 400,
+  "max_tokens": 2048,
+  "memory_rounds": 2,
+  "thinking": false,
+  "seed": 7,
+  "wall_deadline": null,
+  "source": "integrations/native",
+  "image_budget": {
+    "min_pixels": 65536,
+    "max_pixels": 262144
+  },
+  "scope": "key12"
+}

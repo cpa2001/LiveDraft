@@ -1,0 +1,31 @@
+diff --git a/www/columns.js b/www/columns.js
+index db7e5bc..c80039b 100644
+--- a/www/columns.js
++++ b/www/columns.js
+@@ -155,11 +155,12 @@ window.addEventListener("load", function() {
+ 	const options = new Options();
+ 	const scores = new Scores();
+ 
+-	const mem = store.load() || {};
++	const mem = {}; // benchmark: fresh episode
+ 	options.load(mem.options);
+ 	scores.load(mem.scores);
+ 
+ 	const game = new Game(options, scores);
++	window.__gameworldGame = game;
+ 	game.init();
+ 
+ 	if (mem.game != undefined) {
+diff --git a/www/index.html b/www/index.html
+index 730077b..4e8d602 100644
+--- a/www/index.html
++++ b/www/index.html
+@@ -10,7 +10,7 @@
+ <link href="layout/favicon.png" rel="shortcut icon" type="image/png">
+ <link href="layout/homeicon.png" rel="apple-touch-icon-precomposed" type="image/png">
+ <script src="columns.js" type="text/javascript"></script>
+-<base target="_blank"></head>
++<base target="_blank"><script src="game_api.js" defer></script></head>
+ <body><header><h1>Columns</h1></header>
+ <main>
+ 	<noscript><p>Must have JavaScript enabled.</p></noscript>

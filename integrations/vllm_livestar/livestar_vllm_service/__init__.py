@@ -1,0 +1,3 @@
+SCHEMA_VERSION = 1
+PLUGIN_VERSION = "1.3.0"
+PLUGIN_NAME = "livestar_api"

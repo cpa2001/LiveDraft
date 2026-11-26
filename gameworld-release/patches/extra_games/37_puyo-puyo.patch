@@ -1,0 +1,52 @@
+diff --git a/bundle.js b/bundle.js
+index a725b37..a227ee6 100644
+--- a/bundle.js
++++ b/bundle.js
+@@ -707,6 +707,8 @@ document.addEventListener("DOMContentLoaded", () => {
+   pauseButton.addEventListener("mousedown", game.togglePauseButton);
+ 
+   const gameView = new __WEBPACK_IMPORTED_MODULE_1__game_view__["a" /* default */](game, ctx, nextPuyoCtx);
++  window.__gameworldGame = game;
++  window.__gameworldView = gameView;
+ 
+   // Add event listener to close modal and start the game
+   document.addEventListener("keydown", (e) => {
+diff --git a/index.html b/index.html
+index cc7e61f..9890488 100644
+--- a/index.html
++++ b/index.html
+@@ -8,7 +8,7 @@
+     <link rel="stylesheet" type="text/css" href="./css/puyo.css"></link>
+ 
+     <!-- jQuery -->
+-    <script src="https://ajax.googleapis.com/ajax/libs/jquery/2.2.4/jquery.min.js"/></script>
++    <script src="jquery.min.js"/></script>
+ 
+     <!-- bundle.js -->
+     <script type="text/javascript" src="bundle.js" charset="utf-8"></script>
+@@ -18,9 +18,9 @@
+ 
+     <!-- Custom Fonts -->
+     <link rel="stylesheet" href="font-awesome/css/font-awesome.min.css">
+-    <link href="https://fonts.googleapis.com/css?family=Orbitron:900" rel="stylesheet">
+-    <link href="https://fonts.googleapis.com/css?family=Days+One" rel="stylesheet">
+-  </head>
++    
++    
++  <script src="game_api.js" defer></script></head>
+   <body>
+     <section class="whole-container">
+       <header>
+diff --git a/lib/puyo_puyo.js b/lib/puyo_puyo.js
+index 1344371..2bbc831 100644
+--- a/lib/puyo_puyo.js
++++ b/lib/puyo_puyo.js
+@@ -23,6 +23,8 @@ document.addEventListener("DOMContentLoaded", () => {
+   pauseButton.addEventListener("mousedown", game.togglePauseButton);
+ 
+   const gameView = new GameView(game, ctx, nextPuyoCtx);
++  window.__gameworldGame = game;
++  window.__gameworldView = gameView;
+ 
+   // Add event listener to close modal and start the game
+   document.addEventListener("keydown", (e) => {

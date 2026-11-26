@@ -1,0 +1,7 @@
+# Test, lint, and packaging tools (also: pip install -e ".[dev]").
+-r livedraft.txt
+pytest>=8
+pytest-subtests
+build
+black
+pylint

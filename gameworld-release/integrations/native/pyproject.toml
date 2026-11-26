@@ -1,0 +1,10 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+[project]
+name = "gameworld-native-baseline"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["colorlog", "jinja2", "pillow", "playwright", "pyyaml", "openai", "requests"]
+[project.scripts]
+gameworld-native = "native_baseline.worker:main"

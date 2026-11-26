@@ -1,0 +1,1242 @@
+{
+  "source_commit": "32918c979a5cedc4e7b1c1fc9bab907d4282d64f",
+  "cases": {
+    "silent_then_fire": {
+      "requests": [
+        {
+          "kind": "generate",
+          "history": [],
+          "question": "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\n",
+          "frames": [
+            "k0"
+          ],
+          "caption": null,
+          "labels": [],
+          "self_check": false,
+          "max_tokens": 64
+        },
+        {
+          "kind": "self_check",
+          "history": [
+            [
+              "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\n",
+              "a b c"
+            ]
+          ],
+          "question": "Frame at 0.000000 s (image PTS 0.000000 s): <image>\n",
+          "frames": [
+            "k0",
+            "k0"
+          ],
+          "caption": "a b c",
+          "labels": [],
+          "self_check": true
+        },
+        {
+          "kind": "gate",
+          "history": [
+            [
+              "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\n",
+              "a b c"
+            ]
+          ],
+          "question": "Frame at 1.000000 s (image PTS 1.000000 s): <image>\n",
+          "frames": [
+            "k0",
+            "k1"
+          ],
+          "caption": "a b c",
+          "labels": [],
+          "self_check": false
+        },
+        {
+          "kind": "gate",
+          "history": [
+            [
+              "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\nFrame at 1.000000 s (image PTS 1.000000 s): <image>\n",
+              "a b c"
+            ]
+          ],
+          "question": "Frame at 2.000000 s (image PTS 2.000000 s): <image>\n",
+          "frames": [
+            "k0",
+            "k1",
+            "k2"
+          ],
+          "caption": "a b c",
+          "labels": [],
+          "self_check": false
+        },
+        {
+          "kind": "generate",
+          "history": [
+            [
+              "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\nFrame at 1.000000 s (image PTS 1.000000 s): <image>\n",
+              "a b c"
+            ]
+          ],
+          "question": "Frame at 2.000000 s (image PTS 2.000000 s): <image>\n",
+          "frames": [
+            "k0",
+            "k1",
+            "k2"
+          ],
+          "caption": null,
+          "labels": [],
+          "self_check": false,
+          "max_tokens": 64
+        },
+        {
+          "kind": "self_check",
+          "history": [
+            [
+              "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\nFrame at 1.000000 s (image PTS 1.000000 s): <image>\n",
+              "a b c"
+            ],
+            [
+              "Frame at 2.000000 s (image PTS 2.000000 s): <image>\n",
+              "new fact"
+            ]
+          ],
+          "question": "Frame at 2.000000 s (image PTS 2.000000 s): <image>\n",
+          "frames": [
+            "k0",
+            "k1",
+            "k2",
+            "k2"
+          ],
+          "caption": "new fact",
+          "labels": [],
+          "self_check": true
+        },
+        {
+          "kind": "gate",
+          "history": [
+            [
+              "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\nFrame at 1.000000 s (image PTS 1.000000 s): <image>\n",
+              "a b c"
+            ],
+            [
+              "Frame at 2.000000 s (image PTS 2.000000 s): <image>\n",
+              "new fact"
+            ]
+          ],
+          "question": "Frame at 3.000000 s (image PTS 3.000000 s): <image>\n",
+          "frames": [
+            "k0",
+            "k1",
+            "k2",
+            "k3"
+          ],
+          "caption": "new fact",
+          "labels": [],
+          "self_check": false
+        }
+      ],
+      "fires": [
+        {
+          "t": 0,
+          "text": "a b c",
+          "kind": "birth",
+          "committed_prefix": ""
+        },
+        {
+          "t": 2,
+          "text": "new fact",
+          "kind": "commit",
+          "committed_prefix": ""
+        }
+      ],
+      "narration": [
+        {
+          "t_start": 0,
+          "t_final": 0,
+          "text": "a b c",
+          "n_revisions": 0
+        },
+        {
+          "t_start": 2,
+          "t_final": 2,
+          "text": "new fact",
+          "n_revisions": 0
+        }
+      ],
+      "history": [
+        [
+          "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\nFrame at 1.000000 s (image PTS 1.000000 s): <image>\n",
+          "a b c"
+        ],
+        [
+          "Frame at 2.000000 s (image PTS 2.000000 s): <image>\nFrame at 3.000000 s (image PTS 3.000000 s): <image>\n",
+          "new fact"
+        ]
+      ],
+      "clips": [
+        {
+          "caption": "a b c",
+          "frames": [
+            0,
+            1
+          ]
+        },
+        {
+          "caption": "new fact",
+          "frames": [
+            2,
+            3
+          ]
+        }
+      ],
+      "reference": {
+        "t0": 2,
+        "reference_ppl": 1.1,
+        "token_ids": [
+          12,
+          13
+        ],
+        "token_nll": [
+          0.1,
+          0.1
+        ]
+      },
+      "decode": 2,
+      "silent": 2
+    },
+    "late_location_still_commits": {
+      "requests": [
+        {
+          "kind": "generate",
+          "history": [],
+          "question": "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\n",
+          "frames": [
+            "k0"
+          ],
+          "caption": null,
+          "labels": [],
+          "self_check": false,
+          "max_tokens": 64
+        },
+        {
+          "kind": "self_check",
+          "history": [
+            [
+              "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\n",
+              "a b c d e"
+            ]
+          ],
+          "question": "Frame at 0.000000 s (image PTS 0.000000 s): <image>\n",
+          "frames": [
+            "k0",
+            "k0"
+          ],
+          "caption": "a b c d e",
+          "labels": [],
+          "self_check": true
+        },
+        {
+          "kind": "gate",
+          "history": [
+            [
+              "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\n",
+              "a b c d e"
+            ]
+          ],
+          "question": "Frame at 1.000000 s (image PTS 1.000000 s): <image>\n",
+          "frames": [
+            "k0",
+            "k1"
+          ],
+          "caption": "a b c d e",
+          "labels": [],
+          "self_check": false
+        },
+        {
+          "kind": "generate",
+          "history": [
+            [
+              "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\n",
+              "a b c d e"
+            ]
+          ],
+          "question": "Frame at 1.000000 s (image PTS 1.000000 s): <image>\n",
+          "frames": [
+            "k0",
+            "k1"
+          ],
+          "caption": null,
+          "labels": [],
+          "self_check": false,
+          "max_tokens": 64
+        },
+        {
+          "kind": "self_check",
+          "history": [
+            [
+              "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\n",
+              "a b c d e"
+            ],
+            [
+              "Frame at 1.000000 s (image PTS 1.000000 s): <image>\n",
+              "new fact"
+            ]
+          ],
+          "question": "Frame at 1.000000 s (image PTS 1.000000 s): <image>\n",
+          "frames": [
+            "k0",
+            "k1",
+            "k1"
+          ],
+          "caption": "new fact",
+          "labels": [],
+          "self_check": true
+        },
+        {
+          "kind": "gate",
+          "history": [
+            [
+              "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\n",
+              "a b c d e"
+            ],
+            [
+              "Frame at 1.000000 s (image PTS 1.000000 s): <image>\n",
+              "new fact"
+            ]
+          ],
+          "question": "Frame at 2.000000 s (image PTS 2.000000 s): <image>\n",
+          "frames": [
+            "k0",
+            "k1",
+            "k2"
+          ],
+          "caption": "new fact",
+          "labels": [],
+          "self_check": false
+        },
+        {
+          "kind": "generate",
+          "history": [
+            [
+              "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\n",
+              "a b c d e"
+            ],
+            [
+              "Frame at 1.000000 s (image PTS 1.000000 s): <image>\n",
+              "new fact"
+            ]
+          ],
+          "question": "Frame at 2.000000 s (image PTS 2.000000 s): <image>\n",
+          "frames": [
+            "k0",
+            "k1",
+            "k2"
+          ],
+          "caption": null,
+          "labels": [],
+          "self_check": false,
+          "max_tokens": 64
+        },
+        {
+          "kind": "self_check",
+          "history": [
+            [
+              "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\n",
+              "a b c d e"
+            ],
+            [
+              "Frame at 1.000000 s (image PTS 1.000000 s): <image>\n",
+              "new fact"
+            ],
+            [
+              "Frame at 2.000000 s (image PTS 2.000000 s): <image>\n",
+              "fresh fact"
+            ]
+          ],
+          "question": "Frame at 2.000000 s (image PTS 2.000000 s): <image>\n",
+          "frames": [
+            "k0",
+            "k1",
+            "k2",
+            "k2"
+          ],
+          "caption": "fresh fact",
+          "labels": [],
+          "self_check": true
+        }
+      ],
+      "fires": [
+        {
+          "t": 0,
+          "text": "a b c d e",
+          "kind": "birth",
+          "committed_prefix": ""
+        },
+        {
+          "t": 1,
+          "text": "new fact",
+          "kind": "commit",
+          "committed_prefix": ""
+        },
+        {
+          "t": 2,
+          "text": "fresh fact",
+          "kind": "commit",
+          "committed_prefix": ""
+        }
+      ],
+      "narration": [
+        {
+          "t_start": 0,
+          "t_final": 0,
+          "text": "a b c d e",
+          "n_revisions": 0
+        },
+        {
+          "t_start": 1,
+          "t_final": 1,
+          "text": "new fact",
+          "n_revisions": 0
+        },
+        {
+          "t_start": 2,
+          "t_final": 2,
+          "text": "fresh fact",
+          "n_revisions": 0
+        }
+      ],
+      "history": [
+        [
+          "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\n",
+          "a b c d e"
+        ],
+        [
+          "Frame at 1.000000 s (image PTS 1.000000 s): <image>\n",
+          "new fact"
+        ],
+        [
+          "Frame at 2.000000 s (image PTS 2.000000 s): <image>\n",
+          "fresh fact"
+        ]
+      ],
+      "clips": [
+        {
+          "caption": "a b c d e",
+          "frames": [
+            0
+          ]
+        },
+        {
+          "caption": "new fact",
+          "frames": [
+            1
+          ]
+        },
+        {
+          "caption": "fresh fact",
+          "frames": [
+            2
+          ]
+        }
+      ],
+      "reference": {
+        "t0": 2,
+        "reference_ppl": 1.1,
+        "token_ids": [
+          14,
+          13
+        ],
+        "token_nll": [
+          0.1,
+          0.1
+        ]
+      },
+      "decode": 3,
+      "silent": 0
+    },
+    "identical_caption_still_commits": {
+      "requests": [
+        {
+          "kind": "generate",
+          "history": [],
+          "question": "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\n",
+          "frames": [
+            "k0"
+          ],
+          "caption": null,
+          "labels": [],
+          "self_check": false,
+          "max_tokens": 64
+        },
+        {
+          "kind": "self_check",
+          "history": [
+            [
+              "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\n",
+              "a b c"
+            ]
+          ],
+          "question": "Frame at 0.000000 s (image PTS 0.000000 s): <image>\n",
+          "frames": [
+            "k0",
+            "k0"
+          ],
+          "caption": "a b c",
+          "labels": [],
+          "self_check": true
+        },
+        {
+          "kind": "gate",
+          "history": [
+            [
+              "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\n",
+              "a b c"
+            ]
+          ],
+          "question": "Frame at 1.000000 s (image PTS 1.000000 s): <image>\n",
+          "frames": [
+            "k0",
+            "k1"
+          ],
+          "caption": "a b c",
+          "labels": [],
+          "self_check": false
+        },
+        {
+          "kind": "generate",
+          "history": [
+            [
+              "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\n",
+              "a b c"
+            ]
+          ],
+          "question": "Frame at 1.000000 s (image PTS 1.000000 s): <image>\n",
+          "frames": [
+            "k0",
+            "k1"
+          ],
+          "caption": null,
+          "labels": [],
+          "self_check": false,
+          "max_tokens": 64
+        },
+        {
+          "kind": "self_check",
+          "history": [
+            [
+              "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\n",
+              "a b c"
+            ],
+            [
+              "Frame at 1.000000 s (image PTS 1.000000 s): <image>\n",
+              "a b c"
+            ]
+          ],
+          "question": "Frame at 1.000000 s (image PTS 1.000000 s): <image>\n",
+          "frames": [
+            "k0",
+            "k1",
+            "k1"
+          ],
+          "caption": "a b c",
+          "labels": [],
+          "self_check": true
+        }
+      ],
+      "fires": [
+        {
+          "t": 0,
+          "text": "a b c",
+          "kind": "birth",
+          "committed_prefix": ""
+        },
+        {
+          "t": 1,
+          "text": "a b c",
+          "kind": "commit",
+          "committed_prefix": ""
+        }
+      ],
+      "narration": [
+        {
+          "t_start": 0,
+          "t_final": 0,
+          "text": "a b c",
+          "n_revisions": 0
+        },
+        {
+          "t_start": 1,
+          "t_final": 1,
+          "text": "a b c",
+          "n_revisions": 0
+        }
+      ],
+      "history": [
+        [
+          "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\n",
+          "a b c"
+        ],
+        [
+          "Frame at 1.000000 s (image PTS 1.000000 s): <image>\n",
+          "a b c"
+        ]
+      ],
+      "clips": [
+        {
+          "caption": "a b c",
+          "frames": [
+            0
+          ]
+        },
+        {
+          "caption": "a b c",
+          "frames": [
+            1
+          ]
+        }
+      ],
+      "reference": {
+        "t0": 1,
+        "reference_ppl": 1.1,
+        "token_ids": [
+          1,
+          2,
+          3
+        ],
+        "token_nll": [
+          0.1,
+          0.1,
+          0.1
+        ]
+      },
+      "decode": 2,
+      "silent": 0
+    },
+    "timeout_source_clock": {
+      "requests": [
+        {
+          "kind": "generate",
+          "history": [],
+          "question": "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\n",
+          "frames": [
+            "k0"
+          ],
+          "caption": null,
+          "labels": [],
+          "self_check": false,
+          "max_tokens": 64
+        },
+        {
+          "kind": "self_check",
+          "history": [
+            [
+              "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\n",
+              "a b c"
+            ]
+          ],
+          "question": "Frame at 0.000000 s (image PTS 0.000000 s): <image>\n",
+          "frames": [
+            "k0",
+            "k0"
+          ],
+          "caption": "a b c",
+          "labels": [],
+          "self_check": true
+        },
+        {
+          "kind": "gate",
+          "history": [
+            [
+              "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\n",
+              "a b c"
+            ]
+          ],
+          "question": "Frame at 0.250000 s (image PTS 0.250000 s): <image>\n",
+          "frames": [
+            "k0",
+            "k1"
+          ],
+          "caption": "a b c",
+          "labels": [],
+          "self_check": false
+        },
+        {
+          "kind": "gate",
+          "history": [
+            [
+              "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\nFrame at 0.250000 s (image PTS 0.250000 s): <image>\n",
+              "a b c"
+            ]
+          ],
+          "question": "Frame at 1.500000 s (image PTS 1.500000 s): <image>\n",
+          "frames": [
+            "k0",
+            "k1",
+            "k2"
+          ],
+          "caption": "a b c",
+          "labels": [],
+          "self_check": false
+        },
+        {
+          "kind": "gate",
+          "history": [
+            [
+              "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\nFrame at 0.250000 s (image PTS 0.250000 s): <image>\nFrame at 1.500000 s (image PTS 1.500000 s): <image>\n",
+              "a b c"
+            ]
+          ],
+          "question": "Frame at 2.000000 s (image PTS 2.000000 s): <image>\n",
+          "frames": [
+            "k0",
+            "k1",
+            "k2",
+            "k3"
+          ],
+          "caption": "a b c",
+          "labels": [],
+          "self_check": false
+        },
+        {
+          "kind": "generate",
+          "history": [
+            [
+              "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\nFrame at 0.250000 s (image PTS 0.250000 s): <image>\nFrame at 1.500000 s (image PTS 1.500000 s): <image>\n",
+              "a b c"
+            ]
+          ],
+          "question": "Frame at 2.000000 s (image PTS 2.000000 s): <image>\n",
+          "frames": [
+            "k0",
+            "k1",
+            "k2",
+            "k3"
+          ],
+          "caption": null,
+          "labels": [],
+          "self_check": false,
+          "max_tokens": 64
+        },
+        {
+          "kind": "self_check",
+          "history": [
+            [
+              "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\nFrame at 0.250000 s (image PTS 0.250000 s): <image>\nFrame at 1.500000 s (image PTS 1.500000 s): <image>\n",
+              "a b c"
+            ],
+            [
+              "Frame at 2.000000 s (image PTS 2.000000 s): <image>\n",
+              "new fact"
+            ]
+          ],
+          "question": "Frame at 2.000000 s (image PTS 2.000000 s): <image>\n",
+          "frames": [
+            "k0",
+            "k1",
+            "k2",
+            "k3",
+            "k3"
+          ],
+          "caption": "new fact",
+          "labels": [],
+          "self_check": true
+        },
+        {
+          "kind": "gate",
+          "history": [
+            [
+              "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\nFrame at 0.250000 s (image PTS 0.250000 s): <image>\nFrame at 1.500000 s (image PTS 1.500000 s): <image>\n",
+              "a b c"
+            ],
+            [
+              "Frame at 2.000000 s (image PTS 2.000000 s): <image>\n",
+              "new fact"
+            ]
+          ],
+          "question": "Frame at 7.000000 s (image PTS 7.000000 s): <image>\n",
+          "frames": [
+            "k0",
+            "k1",
+            "k2",
+            "k3",
+            "k4"
+          ],
+          "caption": "new fact",
+          "labels": [],
+          "self_check": false
+        },
+        {
+          "kind": "generate",
+          "history": [
+            [
+              "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\nFrame at 0.250000 s (image PTS 0.250000 s): <image>\nFrame at 1.500000 s (image PTS 1.500000 s): <image>\n",
+              "a b c"
+            ],
+            [
+              "Frame at 2.000000 s (image PTS 2.000000 s): <image>\n",
+              "new fact"
+            ]
+          ],
+          "question": "Frame at 7.000000 s (image PTS 7.000000 s): <image>\n",
+          "frames": [
+            "k0",
+            "k1",
+            "k2",
+            "k3",
+            "k4"
+          ],
+          "caption": null,
+          "labels": [],
+          "self_check": false,
+          "max_tokens": 64
+        },
+        {
+          "kind": "self_check",
+          "history": [
+            [
+              "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\nFrame at 0.250000 s (image PTS 0.250000 s): <image>\nFrame at 1.500000 s (image PTS 1.500000 s): <image>\n",
+              "a b c"
+            ],
+            [
+              "Frame at 2.000000 s (image PTS 2.000000 s): <image>\n",
+              "new fact"
+            ],
+            [
+              "Frame at 7.000000 s (image PTS 7.000000 s): <image>\n",
+              "fresh fact"
+            ]
+          ],
+          "question": "Frame at 7.000000 s (image PTS 7.000000 s): <image>\n",
+          "frames": [
+            "k0",
+            "k1",
+            "k2",
+            "k3",
+            "k4",
+            "k4"
+          ],
+          "caption": "fresh fact",
+          "labels": [],
+          "self_check": true
+        }
+      ],
+      "fires": [
+        {
+          "t": 0,
+          "text": "a b c",
+          "kind": "birth",
+          "committed_prefix": ""
+        },
+        {
+          "t": 3,
+          "text": "new fact",
+          "kind": "commit",
+          "committed_prefix": ""
+        },
+        {
+          "t": 4,
+          "text": "fresh fact",
+          "kind": "commit",
+          "committed_prefix": ""
+        }
+      ],
+      "narration": [
+        {
+          "t_start": 0,
+          "t_final": 0,
+          "text": "a b c",
+          "n_revisions": 0
+        },
+        {
+          "t_start": 3,
+          "t_final": 3,
+          "text": "new fact",
+          "n_revisions": 0
+        },
+        {
+          "t_start": 4,
+          "t_final": 4,
+          "text": "fresh fact",
+          "n_revisions": 0
+        }
+      ],
+      "history": [
+        [
+          "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\nFrame at 0.250000 s (image PTS 0.250000 s): <image>\nFrame at 1.500000 s (image PTS 1.500000 s): <image>\n",
+          "a b c"
+        ],
+        [
+          "Frame at 2.000000 s (image PTS 2.000000 s): <image>\n",
+          "new fact"
+        ],
+        [
+          "Frame at 7.000000 s (image PTS 7.000000 s): <image>\n",
+          "fresh fact"
+        ]
+      ],
+      "clips": [
+        {
+          "caption": "a b c",
+          "frames": [
+            0,
+            1,
+            2
+          ]
+        },
+        {
+          "caption": "new fact",
+          "frames": [
+            3
+          ]
+        },
+        {
+          "caption": "fresh fact",
+          "frames": [
+            4
+          ]
+        }
+      ],
+      "reference": {
+        "t0": 4,
+        "reference_ppl": 1.1,
+        "token_ids": [
+          14,
+          13
+        ],
+        "token_nll": [
+          0.1,
+          0.1
+        ]
+      },
+      "decode": 3,
+      "silent": 2
+    },
+    "natural_fire_resets_timeout": {
+      "requests": [
+        {
+          "kind": "generate",
+          "history": [],
+          "question": "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\n",
+          "frames": [
+            "k0"
+          ],
+          "caption": null,
+          "labels": [],
+          "self_check": false,
+          "max_tokens": 64
+        },
+        {
+          "kind": "self_check",
+          "history": [
+            [
+              "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\n",
+              "a b c"
+            ]
+          ],
+          "question": "Frame at 0.000000 s (image PTS 0.000000 s): <image>\n",
+          "frames": [
+            "k0",
+            "k0"
+          ],
+          "caption": "a b c",
+          "labels": [],
+          "self_check": true
+        },
+        {
+          "kind": "gate",
+          "history": [
+            [
+              "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\n",
+              "a b c"
+            ]
+          ],
+          "question": "Frame at 1.000000 s (image PTS 1.000000 s): <image>\n",
+          "frames": [
+            "k0",
+            "k1"
+          ],
+          "caption": "a b c",
+          "labels": [],
+          "self_check": false
+        },
+        {
+          "kind": "gate",
+          "history": [
+            [
+              "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\nFrame at 1.000000 s (image PTS 1.000000 s): <image>\n",
+              "a b c"
+            ]
+          ],
+          "question": "Frame at 2.000000 s (image PTS 2.000000 s): <image>\n",
+          "frames": [
+            "k0",
+            "k1",
+            "k2"
+          ],
+          "caption": "a b c",
+          "labels": [],
+          "self_check": false
+        },
+        {
+          "kind": "generate",
+          "history": [
+            [
+              "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\nFrame at 1.000000 s (image PTS 1.000000 s): <image>\n",
+              "a b c"
+            ]
+          ],
+          "question": "Frame at 2.000000 s (image PTS 2.000000 s): <image>\n",
+          "frames": [
+            "k0",
+            "k1",
+            "k2"
+          ],
+          "caption": null,
+          "labels": [],
+          "self_check": false,
+          "max_tokens": 64
+        },
+        {
+          "kind": "self_check",
+          "history": [
+            [
+              "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\nFrame at 1.000000 s (image PTS 1.000000 s): <image>\n",
+              "a b c"
+            ],
+            [
+              "Frame at 2.000000 s (image PTS 2.000000 s): <image>\n",
+              "new fact"
+            ]
+          ],
+          "question": "Frame at 2.000000 s (image PTS 2.000000 s): <image>\n",
+          "frames": [
+            "k0",
+            "k1",
+            "k2",
+            "k2"
+          ],
+          "caption": "new fact",
+          "labels": [],
+          "self_check": true
+        },
+        {
+          "kind": "gate",
+          "history": [
+            [
+              "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\nFrame at 1.000000 s (image PTS 1.000000 s): <image>\n",
+              "a b c"
+            ],
+            [
+              "Frame at 2.000000 s (image PTS 2.000000 s): <image>\n",
+              "new fact"
+            ]
+          ],
+          "question": "Frame at 3.000000 s (image PTS 3.000000 s): <image>\n",
+          "frames": [
+            "k0",
+            "k1",
+            "k2",
+            "k3"
+          ],
+          "caption": "new fact",
+          "labels": [],
+          "self_check": false
+        },
+        {
+          "kind": "gate",
+          "history": [
+            [
+              "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\nFrame at 1.000000 s (image PTS 1.000000 s): <image>\n",
+              "a b c"
+            ],
+            [
+              "Frame at 2.000000 s (image PTS 2.000000 s): <image>\nFrame at 3.000000 s (image PTS 3.000000 s): <image>\n",
+              "new fact"
+            ]
+          ],
+          "question": "Frame at 4.000000 s (image PTS 4.000000 s): <image>\n",
+          "frames": [
+            "k0",
+            "k1",
+            "k2",
+            "k3",
+            "k4"
+          ],
+          "caption": "new fact",
+          "labels": [],
+          "self_check": false
+        },
+        {
+          "kind": "gate",
+          "history": [
+            [
+              "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\nFrame at 1.000000 s (image PTS 1.000000 s): <image>\n",
+              "a b c"
+            ],
+            [
+              "Frame at 2.000000 s (image PTS 2.000000 s): <image>\nFrame at 3.000000 s (image PTS 3.000000 s): <image>\nFrame at 4.000000 s (image PTS 4.000000 s): <image>\n",
+              "new fact"
+            ]
+          ],
+          "question": "Frame at 5.000000 s (image PTS 5.000000 s): <image>\n",
+          "frames": [
+            "k0",
+            "k1",
+            "k2",
+            "k3",
+            "k4",
+            "k5"
+          ],
+          "caption": "new fact",
+          "labels": [],
+          "self_check": false
+        },
+        {
+          "kind": "generate",
+          "history": [
+            [
+              "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\nFrame at 1.000000 s (image PTS 1.000000 s): <image>\n",
+              "a b c"
+            ],
+            [
+              "Frame at 2.000000 s (image PTS 2.000000 s): <image>\nFrame at 3.000000 s (image PTS 3.000000 s): <image>\nFrame at 4.000000 s (image PTS 4.000000 s): <image>\n",
+              "new fact"
+            ]
+          ],
+          "question": "Frame at 5.000000 s (image PTS 5.000000 s): <image>\n",
+          "frames": [
+            "k0",
+            "k1",
+            "k2",
+            "k3",
+            "k4",
+            "k5"
+          ],
+          "caption": null,
+          "labels": [],
+          "self_check": false,
+          "max_tokens": 64
+        },
+        {
+          "kind": "self_check",
+          "history": [
+            [
+              "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\nFrame at 1.000000 s (image PTS 1.000000 s): <image>\n",
+              "a b c"
+            ],
+            [
+              "Frame at 2.000000 s (image PTS 2.000000 s): <image>\nFrame at 3.000000 s (image PTS 3.000000 s): <image>\nFrame at 4.000000 s (image PTS 4.000000 s): <image>\n",
+              "new fact"
+            ],
+            [
+              "Frame at 5.000000 s (image PTS 5.000000 s): <image>\n",
+              "fresh fact"
+            ]
+          ],
+          "question": "Frame at 5.000000 s (image PTS 5.000000 s): <image>\n",
+          "frames": [
+            "k0",
+            "k1",
+            "k2",
+            "k3",
+            "k4",
+            "k5",
+            "k5"
+          ],
+          "caption": "fresh fact",
+          "labels": [],
+          "self_check": true
+        }
+      ],
+      "fires": [
+        {
+          "t": 0,
+          "text": "a b c",
+          "kind": "birth",
+          "committed_prefix": ""
+        },
+        {
+          "t": 2,
+          "text": "new fact",
+          "kind": "commit",
+          "committed_prefix": ""
+        },
+        {
+          "t": 5,
+          "text": "fresh fact",
+          "kind": "commit",
+          "committed_prefix": ""
+        }
+      ],
+      "narration": [
+        {
+          "t_start": 0,
+          "t_final": 0,
+          "text": "a b c",
+          "n_revisions": 0
+        },
+        {
+          "t_start": 2,
+          "t_final": 2,
+          "text": "new fact",
+          "n_revisions": 0
+        },
+        {
+          "t_start": 5,
+          "t_final": 5,
+          "text": "fresh fact",
+          "n_revisions": 0
+        }
+      ],
+      "history": [
+        [
+          "TASK\nFrame at 0.000000 s (image PTS 0.000000 s): <image>\nFrame at 1.000000 s (image PTS 1.000000 s): <image>\n",
+          "a b c"
+        ],
+        [
+          "Frame at 2.000000 s (image PTS 2.000000 s): <image>\nFrame at 3.000000 s (image PTS 3.000000 s): <image>\nFrame at 4.000000 s (image PTS 4.000000 s): <image>\n",
+          "new fact"
+        ],
+        [
+          "Frame at 5.000000 s (image PTS 5.000000 s): <image>\n",
+          "fresh fact"
+        ]
+      ],
+      "clips": [
+        {
+          "caption": "a b c",
+          "frames": [
+            0,
+            1
+          ]
+        },
+        {
+          "caption": "new fact",
+          "frames": [
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "caption": "fresh fact",
+          "frames": [
+            5
+          ]
+        }
+      ],
+      "reference": {
+        "t0": 5,
+        "reference_ppl": 1.1,
+        "token_ids": [
+          14,
+          13
+        ],
+        "token_nll": [
+          0.1,
+          0.1
+        ]
+      },
+      "decode": 3,
+      "silent": 3
+    }
+  }
+}

@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "game_api_template": "game_api.js.in",
+  "game_api_sha256": "ac0f5898a1072e3ac078a94bd92f468d52367c1b27530fe4a0295f65edc1cc54",
+  "games": {
+    "35_columns": {
+      "repository": "https://github.com/jcfieldsdev/columns.git",
+      "commit": "8c6f90c6e82362e9dc70ea1c20b534c1d1188316",
+      "license": "MIT",
+      "patch": "35_columns.patch",
+      "patch_sha256": "37fce330ef3aeb1c7d639f94d7cdd2ada13b6ea478ebe7cc9b93b0aafba2550c",
+      "patch_bytes": 1075,
+      "changed_tracked_files": [
+        "www/columns.js",
+        "www/index.html"
+      ],
+      "subdir": "www",
+      "root_copy_files": [
+        "LICENSE.md",
+        "README.md"
+      ],
+      "exclude_files": [],
+      "extra_downloads": []
+    },
+    "36_dr-mario": {
+      "repository": "https://github.com/kedholmmoch/Dr-Mario-JS.git",
+      "commit": "eee7bb5cb6f8be0abee5e03add9515cf7506d15b",
+      "license": null,
+      "patch": "36_dr-mario.patch",
+      "patch_sha256": "78e7d4c66db0bb256f15436db32920c988dd8bfdbd054a0c3851b1ac8f984af8",
+      "patch_bytes": 2273,
+      "changed_tracked_files": [
+        "bundle.js",
+        "index.html",
+        "src/drmario.js"
+      ],
+      "subdir": null,
+      "root_copy_files": [],
+      "exclude_files": [
+        "bundle.js.map"
+      ],
+      "extra_downloads": []
+    },
+    "37_puyo-puyo": {
+      "repository": "https://github.com/shjang1007/puyo-puyo.git",
+      "commit": "6814ab86f156e4a7bba46442b924e02c56288f9e",
+      "license": null,
+      "patch": "37_puyo-puyo.patch",
+      "patch_sha256": "7f6ecbd92844a5a25ab927a42e6259f4786fcab87306163bc9880265ac34137f",
+      "patch_bytes": 1935,
+      "changed_tracked_files": [
+        "bundle.js",
+        "index.html",
+        "lib/puyo_puyo.js"
+      ],
+      "subdir": null,
+      "root_copy_files": [],
+      "exclude_files": [],
+      "extra_downloads": [
+        {
+          "filename": "jquery.min.js",
+          "urls": [
+            "https://code.jquery.com/jquery-2.2.4.min.js",
+            "https://ajax.googleapis.com/ajax/libs/jquery/2.2.4/jquery.min.js"
+          ],
+          "sha256": "05b85d96f41fff14d8f608dad03ab71e2c1017c2da0914d7c59291bad7a54f8e",
+          "bytes": 85578,
+          "license": "MIT"
+        }
+      ]
+    }
+  }
+}

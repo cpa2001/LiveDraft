@@ -1,0 +1,17 @@
+# LiveDraft client and evaluator dependencies (Python >= 3.10).
+# Install a platform-matched torch/torchvision pair first if needed, then:
+#   python -m pip install -r requirements/livedraft.txt
+#   python -m pip install --no-deps -e .
+numpy
+pillow
+requests>=2.31
+torch>=2.5
+torchvision
+transformers>=4.57,<5
+einops
+accelerate
+sentencepiece
+decord; python_version < '3.13'
+openai
+python-dotenv
+tqdm

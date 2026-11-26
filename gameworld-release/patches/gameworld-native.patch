@@ -1,0 +1,22 @@
+diff --git a/agents/mm_agents/qwen3_vl_general/models.yaml b/agents/mm_agents/qwen3_vl_general/models.yaml
+index 9029150..e372a1b 100644
+--- a/agents/mm_agents/qwen3_vl_general/models.yaml
++++ b/agents/mm_agents/qwen3_vl_general/models.yaml
+@@ -1,3 +1,8 @@
++qwen3-vl-8b-instruct:
++  model: "qwen3vl-livingscreen-native"
++  endpoint: "http://127.0.0.1:19020/v1/chat/completions"
++  enable_memory: true
++
+ qwen3-vl-30b-a3b:
+   model: "Qwen/Qwen3-VL-30B-A3B-Thinking"
+   endpoint: "http://127.0.0.1:8088/v1/chat/completions"
+@@ -7,3 +12,8 @@ qwen3-vl-235b-a22b:
+   model: "Qwen/Qwen3-VL-235B-A22B-Thinking"
+   endpoint: "http://127.0.0.1:8088/v1/chat/completions"
+   enable_memory: true
++
++qwen3-vl-32b-instruct-fp8:
++  model: "gameworld-qwen3vl-32b-fp8-native"
++  endpoint: "http://127.0.0.1:19020/v1/chat/completions"
++  enable_memory: true

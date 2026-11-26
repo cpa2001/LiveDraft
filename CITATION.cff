@@ -1,0 +1,35 @@
+cff-version: 1.2.0
+message: "If you use LiveDraft, please cite the paper below."
+title: "LiveDraft: Speculative Revision for Streaming Vision-Language Inference"
+type: software
+license: MIT
+repository-code: "https://github.com/cpa2001/LiveDraft"
+authors:
+  - {family-names: Chen, given-names: Pengan}
+  - {family-names: Zheng, given-names: Kaisheng}
+  - {family-names: Hong, given-names: Liang}
+  - {family-names: Yi, given-names: Lixia}
+  - {family-names: Li, given-names: Jiayi}
+  - {family-names: Lin, given-names: Ziqian}
+  - {family-names: Liu, given-names: Xinyuan}
+  - {family-names: Jiang, given-names: Jiyue}
+  - {family-names: Zhang, given-names: Zhanqiu}
+  - {family-names: Guo, given-names: Yiwen}
+  - {family-names: Li, given-names: Yu}
+preferred-citation:
+  type: article
+  title: "LiveDraft: Speculative Revision for Streaming Vision-Language Inference"
+  journal: "arXiv preprint"
+  year: 2026
+  authors:
+    - {family-names: Chen, given-names: Pengan}
+    - {family-names: Zheng, given-names: Kaisheng}
+    - {family-names: Hong, given-names: Liang}
+    - {family-names: Yi, given-names: Lixia}
+    - {family-names: Li, given-names: Jiayi}
+    - {family-names: Lin, given-names: Ziqian}
+    - {family-names: Liu, given-names: Xinyuan}
+    - {family-names: Jiang, given-names: Jiyue}
+    - {family-names: Zhang, given-names: Zhanqiu}
+    - {family-names: Guo, given-names: Yiwen}
+    - {family-names: Li, given-names: Yu}

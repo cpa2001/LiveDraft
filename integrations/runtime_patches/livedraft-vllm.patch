@@ -1,0 +1,2155 @@
+diff --git a/tests/kernels/attention/test_flash_attn.py b/tests/kernels/attention/test_flash_attn.py
+index c58156c685..9e86ccc325 100644
+--- a/tests/kernels/attention/test_flash_attn.py
++++ b/tests/kernels/attention/test_flash_attn.py
+@@ -7,6 +7,7 @@ import torch
+ 
+ from vllm.platforms import current_platform
+ from vllm.utils.torch_utils import set_random_seed
++from vllm.v1.attention.ops import vit_attn_wrappers
+ 
+ try:
+     from vllm.vllm_flash_attn import (
+@@ -34,6 +35,59 @@ SOFT_CAPS = [None]
+ SLIDING_WINDOWS = [None, 256]
+ 
+ 
++@pytest.mark.parametrize("batch_invariant", [False, True])
++@torch.inference_mode()
++def test_vit_attention_respects_batch_invariance(
++    monkeypatch: pytest.MonkeyPatch, batch_invariant: bool
++) -> None:
++    """Keep image attention stable across batches when invariance is enabled."""
++    if not is_fa_version_supported(3):
++        pytest.skip(f"FA3 unsupported: {fa_version_unsupported_reason(3)}")
++    monkeypatch.setenv("VLLM_BATCH_INVARIANT", str(int(batch_invariant)))
++    set_random_seed(0)
++    query_key_value: torch.Tensor = torch.randn(
++        3, 1, 1008, 16, 72, device="cuda", dtype=torch.bfloat16
++    )
++    outputs: list[torch.Tensor] = []
++    for num_images in (1, 7):
++        query, key, value = query_key_value.repeat(1, 1, num_images, 1, 1)
++        sequence_offsets: torch.Tensor = torch.arange(
++            num_images + 1, device="cuda", dtype=torch.int32
++        )
++        sequence_offsets *= 1008
++        output: torch.Tensor = vit_attn_wrappers.vit_flash_attn_wrapper(
++            query,
++            key,
++            value,
++            batch_size=1,
++            is_rocm_aiter=False,
++            fa_version=3,
++            cu_seqlens=sequence_offsets,
++            max_seqlen=torch.tensor(1008, device="cpu"),
++        )
++        outputs.append(output[:, :1008])
++        if not batch_invariant:
++            expected: torch.Tensor = flash_attn_varlen_func(
++                query.flatten(0, 1),
++                key.flatten(0, 1),
++                value.flatten(0, 1),
++                cu_seqlens_q=sequence_offsets,
++                cu_seqlens_k=sequence_offsets,
++                max_seqlen_q=1008,
++                max_seqlen_k=1008,
++                causal=False,
++                fa_version=3,
++            )
++            torch.testing.assert_close(
++                output.flatten(0, 1),
++                expected,
++                atol=0,
++                rtol=0,
++            )
++    if batch_invariant:
++        torch.testing.assert_close(outputs[0], outputs[1], atol=0, rtol=0)
++
++
+ def ref_paged_attn(
+     query: torch.Tensor,
+     key_cache: torch.Tensor,
+diff --git a/tests/test_sampling_params.py b/tests/test_sampling_params.py
+index 65ab0738c9..fcfa04c17e 100644
+--- a/tests/test_sampling_params.py
++++ b/tests/test_sampling_params.py
+@@ -5,6 +5,7 @@ from dataclasses import dataclass
+ import pytest
+ 
+ from vllm import SamplingParams
++from vllm.entrypoints.openai.chat_completion import protocol
+ from vllm.exceptions import VLLMValidationError
+ 
+ 
+@@ -49,3 +50,69 @@ def test_diffusion_accepts_top_k_top_p():
+ def test_non_diffusion_models_unaffected():
+     params = SamplingParams(temperature=0.7, top_k=10, seed=42)
+     params.verify(MockModelConfig(), None, None, None)
++
++
++@pytest.mark.parametrize(
++    "start,end,count",
++    [
++        (None, 5, 0),
++        (1, None, 0),
++        (0, 5, 0),
++        (5, 5, 0),
++        (6, 5, 0),
++        (True, 5, 0),
++        (1.0, 5, 0),
++        (1, 5, None),
++    ],
++)
++def test_prompt_logprob_range_rejects_invalid_targets(
++    start: object,
++    end: object,
++    count: int | None,
++) -> None:
++    """Invalid target sets must fail before reaching cache lookup."""
++    with pytest.raises(VLLMValidationError, match="Prompt logprob ranges"):
++        SamplingParams(
++            prompt_logprobs=count,
++            prompt_logprobs_start=start,
++            prompt_logprobs_end=end,
++        )
++
++
++def test_prompt_logprob_range_preserves_explicit_cache_policy() -> None:
++    """Range scoring retains fresh by default and permits bounded cache reads."""
++    params = SamplingParams.from_optional(
++        prompt_logprobs=0,
++        prompt_logprobs_start=3,
++        prompt_logprobs_end=7,
++        skip_reading_prefix_cache=False,
++    )
++    assert not params.skip_reading_prefix_cache
++    assert (params.prompt_logprobs_start, params.prompt_logprobs_end) == (3, 7)
++    assert SamplingParams(prompt_logprobs=0).skip_reading_prefix_cache
++
++
++def test_chat_prompt_range_reaches_sampling_params() -> None:
++    """Chat's validated fields must survive conversion into engine params."""
++    request = protocol.ChatCompletionRequest(
++        messages=[{"role": "user", "content": "score"}],
++        prompt_logprobs=0,
++        prompt_logprobs_start=1,
++        prompt_logprobs_end=3,
++        skip_reading_prefix_cache=False,
++    )
++    params = request.to_sampling_params(1, {})
++    assert (params.prompt_logprobs_start, params.prompt_logprobs_end) == (1, 3)
++    assert not params.skip_reading_prefix_cache
++
++
++def test_chat_prompt_range_rejects_streaming_response() -> None:
++    """Streaming chat cannot silently omit the requested prompt scores."""
++    with pytest.raises(VLLMValidationError, match="stream=True"):
++        protocol.ChatCompletionRequest(
++            messages=[{"role": "user", "content": "score"}],
++            stream=True,
++            prompt_logprobs=0,
++            prompt_logprobs_start=1,
++            prompt_logprobs_end=3,
++        )
+diff --git a/tests/v1/attention/test_gdn_metadata_builder.py b/tests/v1/attention/test_gdn_metadata_builder.py
+index 221f933d89..98f82d44de 100644
+--- a/tests/v1/attention/test_gdn_metadata_builder.py
++++ b/tests/v1/attention/test_gdn_metadata_builder.py
+@@ -125,6 +125,7 @@ GDN_BUILD_TEST_CASES = {
+ def _create_gdn_builder(
+     num_speculative_tokens: int = 0,
+     full_cuda_graph: bool = False,
++    device: torch.device = DEVICE,
+ ) -> GDNAttentionMetadataBuilder:
+     """Create a GDNAttentionMetadataBuilder with minimal config."""
+     vllm_config = create_vllm_config(
+@@ -147,7 +148,7 @@ def _create_gdn_builder(
+         kv_cache_spec=mamba_spec,
+         layer_names=["layer.0"],
+         vllm_config=vllm_config,
+-        device=DEVICE,
++        device=device,
+     )
+ 
+ 
+@@ -155,16 +156,17 @@ def _build(
+     builder: GDNAttentionMetadataBuilder,
+     batch_spec: BatchSpec,
+     num_decode_draft_tokens: list[int] | None = None,
++    device: torch.device = DEVICE,
+ ) -> GDNAttentionMetadata:
+     """Build GDN attention metadata, optionally with spec-decode kwargs."""
+-    common = create_common_attn_metadata(batch_spec, BLOCK_SIZE, DEVICE)
++    common = create_common_attn_metadata(batch_spec, BLOCK_SIZE, device)
+     kwargs: dict = {}
+     if num_decode_draft_tokens is not None:
+         kwargs["num_decode_draft_tokens_cpu"] = torch.tensor(
+             num_decode_draft_tokens, dtype=torch.int32
+         )
+         kwargs["num_accepted_tokens"] = torch.ones(
+-            batch_spec.batch_size, dtype=torch.int32, device=DEVICE
++            batch_spec.batch_size, dtype=torch.int32, device=device
+         )
+     return builder.build(common_prefix_len=0, common_attn_metadata=common, **kwargs)
+ 
+@@ -221,3 +223,48 @@ def test_full_cudagraph_spec_metadata_uses_request_count():
+     assert meta.spec_query_start_loc.shape == (batch.batch_size + 1,)
+     assert meta.num_accepted_tokens is not None
+     assert meta.num_accepted_tokens.shape == (batch.batch_size,)
++
++
++def test_temporal_decode_keeps_accepted_state_when_no_draft_tokens():
++    """A closed temporal prefix draft must still select the accepted state.
++
++    The native builder drops the batch to a regular decode when every request
++    has zero draft tokens, which discards the recurrent/conv state the
++    previous step accepted. temporal_gpu keeps it a spec decode instead.
++    """
++    builder = _create_gdn_builder(num_speculative_tokens=2)
++    builder.vllm_config.speculative_config.method = "temporal_gpu"
++    batch = BatchSpec(seq_lens=[20], query_lens=[1])
++
++    meta = _build(builder, batch, num_decode_draft_tokens=[0])
++
++    assert meta.num_spec_decodes == 1
++    assert meta.num_spec_decode_tokens == 1
++    assert meta.spec_state_indices_tensor is not None
++    assert meta.spec_state_indices_tensor.shape == (1, 3)
++
++
++@pytest.mark.skipif(
++    not torch.cuda.is_available(),
++    reason="the single-request fast path launches a Triton kernel",
++)
++def test_temporal_decode_takes_single_request_fast_path():
++    """The single-request temporal endpoint builds metadata from one kernel.
++
++    Restores the accepted state index at K=0 through the dedicated Triton
++    kernel instead of the generic boolean-index path.
++    """
++    device = torch.device("cuda")
++    builder = _create_gdn_builder(num_speculative_tokens=2, device=device)
++    builder.vllm_config.speculative_config.method = "temporal_gpu"
++    builder.vllm_config.scheduler_config.max_num_seqs = 1
++    batch = BatchSpec(seq_lens=[20], query_lens=[1])
++
++    meta = _build(builder, batch, num_decode_draft_tokens=[0], device=device)
++
++    assert meta.num_spec_decodes == 1
++    assert meta.num_spec_decode_tokens == 1
++    assert meta.spec_state_indices_tensor.shape == (1, 3)
++    assert meta.spec_query_start_loc.tolist() == [0, 1]
++    assert meta.spec_sequence_masks.tolist() == [True]
++    assert meta.num_accepted_tokens.tolist() == [1]
+diff --git a/tests/v1/core/test_async_scheduler.py b/tests/v1/core/test_async_scheduler.py
+index 7f256f025e..102dbdf09c 100644
+--- a/tests/v1/core/test_async_scheduler.py
++++ b/tests/v1/core/test_async_scheduler.py
+@@ -1,7 +1,9 @@
+ # SPDX-License-Identifier: Apache-2.0
+ # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
++import os
+ from collections import defaultdict, deque
+ from collections.abc import Callable
++from unittest import mock
+ from unittest.mock import Mock
+ 
+ import pytest
+@@ -18,6 +20,92 @@ from .utils import create_requests, create_scheduler
+ pytestmark = pytest.mark.cpu_test
+ 
+ 
++@pytest.mark.parametrize("asynchronous", [False, True])
++def test_chunked_prompt_scores_reserve_no_draft_slots(
++    asynchronous: bool,
++) -> None:
++    """Both admission and subsequent chunks use only target KV blocks."""
++    scheduler = create_scheduler(
++        model=os.environ.get("VLLM_TEST_MODEL", "facebook/opt-125m"),
++        num_speculative_tokens=4,
++        speculative_method="temporal_gpu",
++        async_scheduling=asynchronous,
++        max_num_seqs=1,
++        max_num_batched_tokens=32,
++        max_model_len=128,
++    )
++    request = create_requests(
++        num_requests=1, num_tokens=64, max_tokens=1, prompt_logprobs=0
++    )[0]
++    scheduler.add_request(request)
++    with mock.patch.object(
++        scheduler.kv_cache_manager,
++        "allocate_slots",
++        wraps=scheduler.kv_cache_manager.allocate_slots,
++    ) as allocate:
++        for _ in range(2):
++            result = scheduler.schedule()
++            assert result.num_scheduled_tokens[request.request_id] == 32
++            assert not result.scheduled_spec_decode_tokens
++        assert all(
++            call.kwargs["num_lookahead_tokens"] == 0
++            for call in allocate.call_args_list
++        )
++    assert not request.spec_token_ids
++
++
++@pytest.mark.parametrize("temperature", [0.0, 0.6])
++@pytest.mark.parametrize("prompt_logprobs", [None, 0])
++def test_temporal_lookup_reserves_slots_for_sampling(
++    temperature, prompt_logprobs
++):
++    """Lookup must speculate for sampled generation, but never for scoring."""
++    scheduler = create_scheduler(
++        model=os.environ.get("VLLM_TEST_MODEL", "facebook/opt-125m"),
++        num_speculative_tokens=4,
++        speculative_method="temporal_gpu",
++        async_scheduling=True,
++        max_num_seqs=1,
++        max_model_len=8192,
++        per_request_spec_decode_metrics="detailed",
++    )
++    scheduler.vllm_config.speculative_config.temporal_lookup = True
++    (request,) = create_requests(1, num_tokens=16, max_tokens=64)
++    request.sampling_params.temperature = temperature
++    request.sampling_params.top_p = 0.95
++    request.sampling_params.top_k = 20
++    request.sampling_params.prompt_logprobs = prompt_logprobs
++    scheduler.add_request(request)
++    reserved = []
++    outputs = [[7], [8], [9, 10, 11], [12]]
++    if prompt_logprobs is not None:
++        outputs = [[7], [8], [9], [12]]
++    for ids in outputs:
++        scheduled = scheduler.schedule()
++        reserved.append(
++            len(
++                scheduled.scheduled_spec_decode_tokens.get(
++                    request.request_id, ()
++                )
++            )
++        )
++        scheduler.update_from_output(
++            scheduled,
++            ModelRunnerOutput(
++                req_ids=[request.request_id],
++                req_id_to_index={request.request_id: 0},
++                sampled_token_ids=[ids],
++            ),
++        )
++    assert reserved == (
++        [0, 4, 4, 4] if prompt_logprobs is None else [0, 0, 0, 0]
++    )
++    if prompt_logprobs is None:
++        metrics = request.spec_decode_metrics.to_dict()
++        assert metrics["num_draft_tokens"] == 12
++        assert metrics["num_accepted_draft_tokens"] == 2
++
++
+ def _make_model_runner_output(
+     scheduler_output: SchedulerOutput,
+ ) -> ModelRunnerOutput:
+diff --git a/tests/v1/core/test_prefix_caching.py b/tests/v1/core/test_prefix_caching.py
+index e2c172b79c..966541760d 100644
+--- a/tests/v1/core/test_prefix_caching.py
++++ b/tests/v1/core/test_prefix_caching.py
+@@ -139,6 +139,40 @@ def make_kv_cache_config(block_size: int, num_blocks: int) -> KVCacheConfig:
+     )
+ 
+ 
++@pytest.mark.parametrize(
++    "start,expected_hit", [(1, 0), (16, 0), (17, 16), (33, 32), (48, 32)]
++)
++def test_prompt_score_cache_stops_before_predictor(
++    start: int,
++    expected_hit: int,
++) -> None:
++    """A fully cached candidate must still recompute its first predictor."""
++    manager = make_kv_cache_manager(
++        make_kv_cache_config(16, 16),
++        max_model_len=128,
++        enable_caching=True,
++        hash_block_size=16,
++    )
++    ids: list[int] = list(range(64))
++    previous = make_request("previous", ids, 16, sha256)
++    assert manager.allocate_slots(previous, 64) is not None
++    manager.cache_blocks(previous, 64)
++    manager.free(previous)
++    for index in range(2):
++        request = make_request(f"score-{index}", ids, 16, sha256)
++        request.sampling_params.prompt_logprobs = 0
++        request.sampling_params.prompt_logprobs_start = start
++        request.sampling_params.prompt_logprobs_end = 64
++        blocks, hit, _ = manager.get_computed_blocks(request)
++        assert hit == expected_hit
++        assert hit < start
++        assert (
++            manager.allocate_slots(request, 64 - hit, hit, blocks) is not None
++        )
++        manager.cache_blocks(request, 64)
++        manager.free(request)
++
++
+ def make_kv_cache_config_hybrid_model(
+     block_size: int,
+     num_blocks: int,
+diff --git a/tests/v1/engine/test_logprobs_processor.py b/tests/v1/engine/test_logprobs_processor.py
+index edb8cef518..40bd5a28c7 100644
+--- a/tests/v1/engine/test_logprobs_processor.py
++++ b/tests/v1/engine/test_logprobs_processor.py
+@@ -10,9 +10,13 @@ row), the trailing positions are populated with sentinel values
+ `num_logprobs + 1` entries so those sentinels never reach the user.
+ """
+ 
++from unittest import mock
++
+ import numpy as np
++import torch
+ 
+ from vllm.logprobs import create_sample_logprobs
++from vllm.v1 import outputs
+ from vllm.v1.engine.logprobs import LogprobsProcessor
+ from vllm.v1.outputs import LogprobsLists
+ 
+@@ -64,3 +68,36 @@ def test_accepts_exactly_sized_row():
+ 
+     pos = processor.logprobs[0]
+     assert set(pos.keys()) == {7, 11, 13}
++
++
++def test_unscored_prompt_rows_never_reach_tokenizer() -> None:
++    """Cached or unrequested positions become null, including unsafe IDs."""
++    processor = _make_processor(num_logprobs=0)
++    processor.num_prompt_logprobs = 0
++    processor.prompt_logprobs = [None]
++    processor.tokenizer = mock.Mock()
++    tensors = outputs.LogprobsTensors(
++        torch.tensor([[-999], [7], [8]]),
++        torch.tensor([[float("nan")], [-0.5], [-1.5]]),
++        torch.tensor([0, 1, 2]),
++        prompt_start=3,
++        prompt_length=8,
++    )
++    with (
++        mock.patch(
++            "vllm.v1.engine.logprobs.convert_ids_list_to_tokens",
++            return_value=["seven", "eight"],
++        ) as decode,
++        mock.patch.object(
++            processor,
++            "_verify_tokens",
++            side_effect=lambda **kw: kw["decoded_tokens_list"],
++        ),
++    ):
++        processor._update_prompt_logprobs(tensors)
++    decode.assert_called_once_with(processor.tokenizer, [7, 8])
++    rows = processor.pop_prompt_logprobs()
++    assert rows[:4] == [None] * 4
++    assert rows[4][7].logprob == -0.5
++    assert rows[5][8].logprob == -1.5
++    assert rows[6:] == [None, None]
+diff --git a/tests/v1/sample/test_rejection_sampler.py b/tests/v1/sample/test_rejection_sampler.py
+index b02e53af8d..76238c2d99 100644
+--- a/tests/v1/sample/test_rejection_sampler.py
++++ b/tests/v1/sample/test_rejection_sampler.py
+@@ -130,6 +130,52 @@ def create_sampling_metadata(
+ 
+ 
+ ########################### Tests for Greedy Sampling ###################
++@pytest.mark.parametrize("draft_token", [0, 31, -1])
++def test_deterministic_lookup_preserves_sampled_distribution(
++    rejection_sampler, draft_token
++):
++    """Deterministic, filtered-out and padded drafts preserve the target law."""
++    torch.manual_seed(0)
++    num_samples, k, vocab_size = 20000, 4, 32
++    base_logits = torch.linspace(1, -1, vocab_size, device=DEVICE_TYPE)
++    logits = base_logits.repeat(num_samples * k, 1)
++    metadata = create_sampling_metadata(
++        all_greedy=False,
++        temperature=torch.full((num_samples,), 0.6, device=DEVICE_TYPE),
++        top_p=torch.full((num_samples,), 0.95, device=DEVICE_TYPE),
++        top_k=torch.full(
++            (num_samples,), 20, device=DEVICE_TYPE, dtype=torch.int32
++        ),
++    )
++    spec = create_spec_decode_metadata(
++        [[draft_token] * k] * num_samples, logits
++    )
++    mock_sampler_output(
++        rejection_sampler,
++        torch.zeros((num_samples, 1), device=DEVICE_TYPE, dtype=torch.int32),
++    )
++    output = rejection_sampler(spec, None, logits, metadata).sampled_token_ids
++    # Independent reference for temperature, top-k, then nucleus filtering.
++    expected_logits = base_logits / 0.6
++    expected_logits[20:] = -torch.inf
++    probs = expected_logits.softmax(-1)
++    remove = probs.flip(0).cumsum(0).flip(0) <= 0.05
++    expected_logits[remove] = -torch.inf
++    expected = expected_logits.softmax(-1)
++    observed = (
++        torch.bincount(output[:, 0].long(), minlength=vocab_size) / num_samples
++    )
++    assert torch.max(torch.abs(observed - expected)) < 0.012
++    assert torch.all(observed[expected == 0] == 0)
++    if draft_token == 0:
++        assert (
++            output[:, 1] >= 0
++        ).any()  # Some deterministic drafts are accepted.
++        assert (output[:, 1] < 0).any()  # Some are rejected and recovered.
++    else:
++        assert torch.all(output[:, 1:] == PLACEHOLDER_TOKEN_ID)
++
++
+ def test_perfect_match(rejection_sampler):
+     """Test when output tokens perfectly match speculated tokens"""
+     spec_tokens = [[1, 2, 3]]
+diff --git a/tests/v1/worker/test_gpu_model_runner.py b/tests/v1/worker/test_gpu_model_runner.py
+index 99331e7b35..a0cdae68db 100644
+--- a/tests/v1/worker/test_gpu_model_runner.py
++++ b/tests/v1/worker/test_gpu_model_runner.py
+@@ -69,6 +69,103 @@ NUM_BLOCKS = 10
+ DEVICE_TYPE = current_platform.device_type
+ 
+ 
++@pytest.mark.parametrize("replay_chunk", [False, True])
++@pytest.mark.parametrize(
++    "start,end,cached,chunks",
++    [
++        (1, 10, 0, [4, 4, 2]),
++        (4, 8, 0, [4, 4, 2]),
++        (5, 6, 4, [2, 4]),
++        (9, 10, 8, [1, 1]),
++        (3, 5, 0, [6, 4]),
++    ],
++)
++def test_prompt_range_projects_only_targets_across_chunks(
++    start: int,
++    end: int,
++    cached: int,
++    chunks: list[int],
++    replay_chunk: bool,
++) -> None:
++    """Cached and chunked scores equal full teacher-forced probabilities."""
++    token_ids: list[int] = list(range(10))
++    logits: torch.Tensor = torch.randn(
++        10, 13, generator=torch.Generator().manual_seed(7)
++    )
++    projected: list[torch.Tensor] = []
++
++    def compute_logits(values: torch.Tensor) -> torch.Tensor:
++        projected.append(values.clone())
++        return values
++
++    def gather(
++        scores: torch.Tensor,
++        count: int,
++        targets: torch.Tensor,
++    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
++        assert count == 0
++        return (
++            targets[:, None],
++            scores.gather(1, targets.long()[:, None]),
++            torch.ones(len(targets), dtype=torch.int32),
++        )
++
++    params = SamplingParams(
++        prompt_logprobs=0,
++        prompt_logprobs_start=start,
++        prompt_logprobs_end=end,
++        skip_reading_prefix_cache=False,
++    )
++    request = SimpleNamespace(
++        prompt_token_ids=token_ids,
++        sampling_params=params,
++        in_progress_prompt_logprobs_cpu=None,
++        num_computed_tokens=cached,
++    )
++    runner = SimpleNamespace(
++        num_prompt_logprobs={"score": 0},
++        requests={"score": request},
++        device=torch.device("cpu"),
++        input_batch=SimpleNamespace(req_id_to_index={"score": 1}),
++        query_start_loc=SimpleNamespace(np=np.array([0, 2])),
++        model=SimpleNamespace(compute_logits=compute_logits),
++        model_config=SimpleNamespace(logprobs_mode="raw_logprobs"),
++        sampler=SimpleNamespace(
++            compute_logprobs=lambda values: torch.log_softmax(values, dim=-1),
++            gather_logprobs=gather,
++        ),
++        _sync_device=lambda: None,
++    )
++    replayed_rows: int = 0
++    if replay_chunk:
++        hidden = torch.cat((logits[:2], logits[cached : cached + chunks[0]]))
++        assert not GPUModelRunner._get_prompt_logprobs_dict(
++            runner, hidden, {"score": chunks[0]}
++        )
++        replayed_rows = sum(len(batch) for batch in projected)
++        # A preempted prefill may restart at the same safe cache boundary.
++        request.num_computed_tokens = cached
++    for size in chunks:
++        offset: int = request.num_computed_tokens
++        hidden: torch.Tensor = torch.cat(
++            (logits[:2], logits[offset : offset + size])
++        )
++        result = GPUModelRunner._get_prompt_logprobs_dict(
++            runner, hidden, {"score": size}
++        )
++        request.num_computed_tokens += size
++    actual = result["score"]
++    reference: torch.Tensor = torch.log_softmax(logits, dim=-1)
++    expected: torch.Tensor = reference[
++        torch.arange(start - 1, end - 1), torch.arange(start, end)
++    ]
++    torch.testing.assert_close(actual.logprobs[:, 0], expected)
++    assert actual.logprob_token_ids[:, 0].tolist() == token_ids[start:end]
++    assert sum(len(batch) for batch in projected) == end - start + replayed_rows
++    assert (actual.prompt_start, actual.prompt_length) == (start, 10)
++    assert not runner.num_prompt_logprobs
++
++
+ @pytest.fixture(autouse=True)
+ def _restore_default_dtype():
+     """Several tests here set the process-wide default dtype to float16 and
+@@ -85,7 +182,9 @@ def initialize_kv_cache(runner: GPUModelRunner):
+     """
+     attn_spec = FullAttentionSpec(
+         block_size=BLOCK_SIZE,
+-        num_kv_heads=runner.model_config.get_num_kv_heads(runner.parallel_config),
++        num_kv_heads=runner.model_config.get_num_kv_heads(
++            runner.parallel_config
++        ),
+         head_size=runner.model_config.get_head_size(),
+         dtype=runner.kv_cache_dtype,
+     )
+@@ -1823,3 +1922,25 @@ def test_mamba_cache_raises_when_max_num_seqs_exceeds_blocks():
+ 
+         with pytest.raises(ValueError, match="max_num_seqs"):
+             runner.initialize_kv_cache(kv_cache_config)
++
++
++@pytest.mark.parametrize(
++    "model_type",
++    ["qwen3_5", "qwen3_5_moe", "qwen3_5_text", "qwen3_5_moe_text"],
++)
++def test_qwen3_5_family_covers_every_checkpoint_variant(model_type):
++    """Gameworld serves the MoE and text-only checkpoints, not just qwen3_5.
++
++    The temporal fast paths are gated on this predicate; matching only the
++    multimodal model type would silently disable them for those checkpoints.
++    """
++    hf_config = SimpleNamespace(model_type=model_type)
++
++    assert gpu_model_runner_module._is_qwen3_5_family(hf_config)
++
++
++@pytest.mark.parametrize("model_type", ["qwen3_vl", "qwen3_next", None])
++def test_qwen3_5_family_rejects_other_models(model_type):
++    hf_config = SimpleNamespace(model_type=model_type)
++
++    assert not gpu_model_runner_module._is_qwen3_5_family(hf_config)
+diff --git a/vllm/config/speculative.py b/vllm/config/speculative.py
+index f143835d52..0e1ec6acf8 100644
+--- a/vllm/config/speculative.py
++++ b/vllm/config/speculative.py
+@@ -64,6 +64,7 @@ MTPModelTypes = Literal[
+     "glm5_next_mtp",
+ ]
+ NgramGPUTypes = Literal["ngram_gpu"]
++GPUProposerTypes = Literal[NgramGPUTypes, "temporal_gpu"]
+ DFlashModelTypes = Literal["dflash"]
+ DSparkModelTypes = Literal["dspark"]
+ EagleModelTypes = Literal[
+@@ -77,7 +78,7 @@ SpeculativeMethod = Literal[
+     "suffix",
+     "custom_class",
+     EagleModelTypes,
+-    NgramGPUTypes,
++    GPUProposerTypes,
+     DSparkModelTypes,
+ ]
+ RejectionSampleMethod = Literal["standard", "synthetic", "block"]
+@@ -461,6 +462,10 @@ class SpeculativeConfig:
+     prompt_lookup_min: int | None = Field(default=None, ge=1)
+     """Minimum size of ngram token window when using Ngram proposer, if
+     provided. Defaults to 1."""
++    temporal_lookup: bool = False
++    """temporal_gpu only: propose by n-gram lookup in the request's own tokens
++    (prompt_lookup_min..max, default 2..4) with fixed K slots, instead of the
++    client-draft prefix rule."""
+ 
+     # Alternative drafting strategies
+     parallel_drafting: bool = False
+@@ -1131,8 +1136,8 @@ class SpeculativeConfig:
+                     self.quantization = self.target_model_config.quantization
+             elif self.method in ("ngram", "[ngram]"):
+                 self.model = "ngram"
+-            elif self.method == "ngram_gpu":
+-                self.model = "ngram_gpu"
++            elif self.method in ("ngram_gpu", "temporal_gpu"):
++                self.model = self.method
+             elif self.method == "suffix":
+                 self.model = "suffix"
+             elif self.method == "extract_hidden_states":
+@@ -1153,6 +1158,9 @@ class SpeculativeConfig:
+         if self.method in ("ngram", "[ngram]"):
+             self.method = "ngram"
+ 
++        if self.temporal_lookup and self.method != "temporal_gpu":
++            raise ValueError("temporal_lookup requires method temporal_gpu")
++
+         if self.method in ("ngram", "ngram_gpu"):
+             # Set default values if not provided
+             if self.prompt_lookup_min is None and self.prompt_lookup_max is None:
+@@ -1186,6 +1194,42 @@ class SpeculativeConfig:
+             # draft related config as None here.
+             self.draft_model_config = self.target_model_config
+             self.draft_parallel_config = self.target_parallel_config
++        elif self.method == "temporal_gpu":
++            self.draft_model_config = self.target_model_config
++            self.draft_parallel_config = self.target_parallel_config
++            if self.num_speculative_tokens is None or not (
++                1 <= self.num_speculative_tokens <= 128
++            ):
++                raise ValueError("temporal_gpu requires 1..128 draft tokens")
++            if self.num_speculative_tokens_per_batch_size:
++                raise ValueError("temporal_gpu requires a fixed block size")
++            if self.disable_padded_drafter_batch:
++                raise ValueError("temporal_gpu requires padded GPU drafting")
++            if self.rejection_sample_method != "standard":
++                raise ValueError(
++                    "temporal_gpu requires native standard rejection"
++                )
++            # temporal_lookup switches from the client-draft prefix rule to
++            # n-gram lookup in the request's own token history.
++            if self.temporal_lookup:
++                if (
++                    self.prompt_lookup_min is None
++                    and self.prompt_lookup_max is None
++                ):
++                    self.prompt_lookup_min, self.prompt_lookup_max = 2, 4
++                if self.prompt_lookup_min is None:
++                    self.prompt_lookup_min = self.prompt_lookup_max
++                if self.prompt_lookup_max is None:
++                    self.prompt_lookup_max = self.prompt_lookup_min
++                if (
++                    not 1
++                    <= self.prompt_lookup_min
++                    <= self.prompt_lookup_max
++                    <= 16
++                ):
++                    raise ValueError(
++                        "temporal_gpu lookup requires 1 <= min <= max <= 16"
++                    )
+         elif self.method == "suffix":
+             self._validate_suffix_decoding()
+         elif self.method == "custom_class":
+@@ -1877,6 +1921,14 @@ class SpeculativeConfig:
+     def uses_extract_hidden_states(self) -> bool:
+         return self.method == "extract_hidden_states"
+ 
++    def uses_gpu_token_proposer(self) -> bool:
++        """Token-only GPU proposers share async draft bookkeeping."""
++        return self.method in ("ngram_gpu", "temporal_gpu")
++
++    def uses_temporal_lookup(self) -> bool:
++        """temporal_gpu with n-gram lookup: fixed K slots, no per-step trimming."""
++        return self.method == "temporal_gpu" and self.temporal_lookup
++
+     def use_ngram_gpu(self) -> bool:
+         return self.method == "ngram_gpu"
+ 
+@@ -1895,6 +1947,7 @@ class SpeculativeConfig:
+             if method
+             in (
+                 "ngram",
++                "temporal_gpu",
+                 "suffix",
+                 "extract_hidden_states",
+                 "custom_class",
+diff --git a/vllm/config/vllm.py b/vllm/config/vllm.py
+index 2af8400c26..39c3d07537 100644
+--- a/vllm/config/vllm.py
++++ b/vllm/config/vllm.py
+@@ -47,7 +47,7 @@ from .parallel import ParallelConfig
+ from .profiler import ProfilerConfig
+ from .reasoning import ReasoningConfig
+ from .scheduler import SchedulerConfig
+-from .speculative import EagleModelTypes, NgramGPUTypes, SpeculativeConfig
++from .speculative import EagleModelTypes, GPUProposerTypes, SpeculativeConfig
+ from .structured_outputs import StructuredOutputsConfig
+ from .utils import SupportsHash, config, replace
+ from .weight_transfer import WeightTransferConfig
+@@ -1251,8 +1251,10 @@ class VllmConfig:
+                 )
+             if self.speculative_config is not None:
+                 if (
+-                    self.speculative_config.method not in get_args(EagleModelTypes)
+-                    and self.speculative_config.method not in get_args(NgramGPUTypes)
++                    self.speculative_config.method
++                    not in get_args(EagleModelTypes)
++                    and self.speculative_config.method
++                    not in get_args(GPUProposerTypes)
+                     and self.speculative_config.method != "draft_model"
+                     and self.speculative_config.method != "dspark"
+                 ):
+@@ -1284,8 +1286,10 @@ class VllmConfig:
+                 self.scheduler_config.async_scheduling = False
+             elif (
+                 self.speculative_config is not None
+-                and self.speculative_config.method not in get_args(EagleModelTypes)
+-                and self.speculative_config.method not in get_args(NgramGPUTypes)
++                and self.speculative_config.method
++                not in get_args(EagleModelTypes)
++                and self.speculative_config.method
++                not in get_args(GPUProposerTypes)
+                 and self.speculative_config.method != "draft_model"
+                 and self.speculative_config.method != "dspark"
+             ):
+diff --git a/vllm/entrypoints/openai/chat_completion/protocol.py b/vllm/entrypoints/openai/chat_completion/protocol.py
+index 89c1579865..e3b2d190ff 100644
+--- a/vllm/entrypoints/openai/chat_completion/protocol.py
++++ b/vllm/entrypoints/openai/chat_completion/protocol.py
+@@ -284,6 +284,9 @@ class ChatCompletionRequest(OpenAIBaseModel):
+         ),
+     )
+     prompt_logprobs: int | None = None
++    prompt_logprobs_start: int | None = Field(default=None, strict=True)
++    prompt_logprobs_end: int | None = Field(default=None, strict=True)
++    skip_reading_prefix_cache: bool | None = None
+     logprob_token_ids: list[int] | None = Field(
+         default=None,
+         description=(
+@@ -736,6 +739,9 @@ class ChatCompletionRequest(OpenAIBaseModel):
+                 else None
+             ),
+             prompt_logprobs=prompt_logprobs,
++            prompt_logprobs_start=self.prompt_logprobs_start,
++            prompt_logprobs_end=self.prompt_logprobs_end,
++            skip_reading_prefix_cache=self.skip_reading_prefix_cache,
+             logprob_token_ids=self.logprob_token_ids or None,
+             ignore_eos=self.ignore_eos,
+             max_tokens=max_tokens,
+@@ -744,7 +750,9 @@ class ChatCompletionRequest(OpenAIBaseModel):
+             spaces_between_special_tokens=self.spaces_between_special_tokens,
+             include_stop_str_in_output=self.include_stop_str_in_output,
+             output_kind=(
+-                RequestOutputKind.DELTA if self.stream else RequestOutputKind.FINAL_ONLY
++                RequestOutputKind.DELTA
++                if self.stream
++                else RequestOutputKind.FINAL_ONLY
+             ),
+             stream_interval=self.stream_interval,
+             structured_outputs=self.extract_structured_outputs(),
+@@ -834,7 +842,12 @@ class ChatCompletionRequest(OpenAIBaseModel):
+                     value=field_value,
+                 )
+         if (prompt_logprobs := data.get("prompt_logprobs")) is not None:
+-            if data.get("stream") and (prompt_logprobs > 0 or prompt_logprobs == -1):
++            if data.get("stream") and (
++                prompt_logprobs > 0
++                or prompt_logprobs == -1
++                or data.get("prompt_logprobs_start") is not None
++                or data.get("prompt_logprobs_end") is not None
++            ):
+                 raise VLLMValidationError(
+                     "`prompt_logprobs` are not available when `stream=True`.",
+                     parameter="prompt_logprobs",
+diff --git a/vllm/model_executor/models/qwen3_vl.py b/vllm/model_executor/models/qwen3_vl.py
+index 74e5402877..c8d35dcfca 100644
+--- a/vllm/model_executor/models/qwen3_vl.py
++++ b/vllm/model_executor/models/qwen3_vl.py
+@@ -1886,9 +1886,6 @@ class Qwen3VLForConditionalGeneration(
+                 )
+                 for _ in range(self.deepstack_num_level)
+             ]
+-            # Tracks the valid token span currently stored in the buffer.
+-            # Zero means there is no active deepstack payload to consume.
+-            self.deepstack_input_embeds_num_tokens = 0
+ 
+         with self._mark_language_model(vllm_config):
+             self.language_model = Qwen3LLMForCausalLM(
+@@ -1919,7 +1916,7 @@ class Qwen3VLForConditionalGeneration(
+         if num_tokens > self.deepstack_input_embeds[0].size(0):
+             self._resize_deepstack_input_embeds(num_tokens)
+ 
+-        # get deepstack_input_embeds from buffer, and clear the buffer
++        # Return buffer views; forward clears them after consuming the features.
+         return IntermediateTensors(
+             {
+                 f"deepstack_input_embeds_{idx}": self.deepstack_input_embeds[idx][
+@@ -1952,19 +1949,16 @@ class Qwen3VLForConditionalGeneration(
+             self.deepstack_input_embeds[idx][:num_tokens].copy_(
+                 deepstack_input_embeds[idx]
+             )
+-        self.deepstack_input_embeds_num_tokens = num_tokens
+ 
+     def _clear_deepstack_input_embeds(self, num_tokens: int) -> None:
+         if not getattr(self, "deepstack_input_embeds", None):
+             return
+-        if getattr(self, "deepstack_input_embeds_num_tokens", 0) == 0:
+-            return
+-
+-        # clear deepstack_input_embeds in buffer
++        # Capture the clear even when dummy inputs contain no visual features.
++        # A Python validity flag is not re-evaluated during FULL graph replay:
++        # skipping zero_ at capture leaks prefill features into later decoding.
+         if num_tokens > 0:
+             for idx in range(self.deepstack_num_level):
+                 self.deepstack_input_embeds[idx][:num_tokens].zero_()
+-            self.deepstack_input_embeds_num_tokens = 0
+ 
+     # -- SupportsEncoderCudaGraph protocol methods --
+ 
+diff --git a/vllm/sampling_params.py b/vllm/sampling_params.py
+index 7cf152fc7d..9b68f036a9 100644
+--- a/vllm/sampling_params.py
++++ b/vllm/sampling_params.py
+@@ -291,6 +291,10 @@ class SamplingParams(
+     prompt_logprobs: int | None = None
+     """Number of log probabilities to return per prompt token.
+     When set to -1, return all `vocab_size` log probabilities."""
++    prompt_logprobs_start: int | None = None
++    """First target position in the final, expanded prompt (inclusive)."""
++    prompt_logprobs_end: int | None = None
++    """Last target position in the final, expanded prompt (exclusive)."""
+     logprob_token_ids: list[int] | None = None
+     """Specific token IDs to return logprobs for. More efficient than
+     logprobs=-1 when you only need logprobs for a small set of tokens.
+@@ -414,6 +418,9 @@ class SamplingParams(
+         routed_experts_prompt_start: int = 0,
+         # Debugging / RL-specific parameters.
+         trace_decode_token_ids: list[int] | None = None,
++        prompt_logprobs_start: int | None = None,
++        prompt_logprobs_end: int | None = None,
++        skip_reading_prefix_cache: bool | None = None,
+     ) -> "SamplingParams":
+         if logit_bias is not None:
+             # Fast path uses a dict comprehension; on failure we iterate once
+@@ -444,11 +451,15 @@ class SamplingParams(
+ 
+         return SamplingParams(
+             n=1 if n is None else n,
+-            presence_penalty=0.0 if presence_penalty is None else presence_penalty,
+-            frequency_penalty=0.0 if frequency_penalty is None else frequency_penalty,
+-            repetition_penalty=1.0
+-            if repetition_penalty is None
+-            else repetition_penalty,
++            presence_penalty=(
++                0.0 if presence_penalty is None else presence_penalty
++            ),
++            frequency_penalty=(
++                0.0 if frequency_penalty is None else frequency_penalty
++            ),
++            repetition_penalty=(
++                1.0 if repetition_penalty is None else repetition_penalty
++            ),
+             temperature=1.0 if temperature is None else temperature,
+             top_p=1.0 if top_p is None else top_p,
+             top_k=top_k,
+@@ -464,6 +475,9 @@ class SamplingParams(
+             min_tokens=min_tokens,
+             logprobs=logprobs,
+             prompt_logprobs=prompt_logprobs,
++            prompt_logprobs_start=prompt_logprobs_start,
++            prompt_logprobs_end=prompt_logprobs_end,
++            skip_reading_prefix_cache=skip_reading_prefix_cache,
+             logprob_token_ids=logprob_token_ids,
+             detokenize=detokenize,
+             skip_special_tokens=skip_special_tokens,
+@@ -543,6 +557,19 @@ class SamplingParams(
+             self.skip_reading_prefix_cache = self.prompt_logprobs is not None
+ 
+     def _verify_args(self) -> None:
++        start: int | None = self.prompt_logprobs_start
++        end: int | None = self.prompt_logprobs_end
++        if (start is not None or end is not None) and (
++            self.prompt_logprobs is None
++            or type(start) is not int
++            or type(end) is not int
++            or not 1 <= start < end
++        ):
++            raise VLLMValidationError(
++                "Prompt logprob ranges require prompt_logprobs and "
++                "integer bounds 1 <= start < end.",
++                parameter="prompt_logprobs_start",
++            )
+         _verify_num_sequences(self.n, "n")
+         if not -2.0 <= self.presence_penalty <= 2.0:
+             raise VLLMValidationError(
+diff --git a/vllm/v1/attention/backends/gdn_attn.py b/vllm/v1/attention/backends/gdn_attn.py
+index 23daff5430..0b2b3fd488 100644
+--- a/vllm/v1/attention/backends/gdn_attn.py
++++ b/vllm/v1/attention/backends/gdn_attn.py
+@@ -8,6 +8,7 @@ from typing import Literal
+ import torch
+ 
+ from vllm.config import VllmConfig
++from vllm.triton_utils import tl, triton
+ from vllm.utils.torch_utils import async_tensor_h2d
+ from vllm.v1.attention.backend import (
+     AttentionBackend,
+@@ -24,6 +25,25 @@ from vllm.v1.attention.backends.utils import (
+ from vllm.v1.kv_cache_interface import MambaSpec
+ 
+ 
++@triton.jit
++def _temporal_gdn_decode_metadata(
++    block_table, seq_lens, accepted, state_indices, query_start_loc,
++    sequence_masks, token_indices, accepted_out,
++    BLOCK_SIZE: tl.constexpr, ALIGNED: tl.constexpr,
++    NUM_STATES: tl.constexpr, NUM_TOKENS: tl.constexpr,
++    BLOCK: tl.constexpr,
++):
++    offsets = tl.arange(0, BLOCK)
++    first = tl.maximum((tl.load(seq_lens) - 1) // BLOCK_SIZE, 0) if ALIGNED else 0
++    slots = tl.load(block_table + first + offsets, offsets < NUM_STATES, other=0)
++    tl.store(state_indices + offsets, slots, offsets < NUM_STATES)
++    tl.store(token_indices + offsets, offsets, offsets < NUM_TOKENS)
++    tl.store(query_start_loc, 0)
++    tl.store(query_start_loc + 1, NUM_TOKENS)
++    tl.store(sequence_masks, True)
++    tl.store(accepted_out, tl.load(accepted))
++
++
+ class GDNAttentionBackend(AttentionBackend):
+     @staticmethod
+     def get_name() -> str:
+@@ -80,6 +100,8 @@ class GDNAttentionMetadata:
+ 
+ 
+ class GDNAttentionMetadataBuilder(AttentionMetadataBuilder[GDNAttentionMetadata]):
++    # Coupled with the runner's temporal GDN fallback and prefill dispatch fixes.
++    temporal_state_version = 1
+     kv_cache_spec: MambaSpec
+     _cudagraph_support = AttentionCGSupport.UNIFORM_BATCH
+ 
+@@ -164,6 +186,51 @@ class GDNAttentionMetadataBuilder(AttentionMetadataBuilder[GDNAttentionMetadata]
+             device=device,
+         )
+ 
++    def _build_temporal_decode_metadata(
++        self, m: CommonAttentionMetadata,
++        num_accepted_tokens: torch.Tensor | None,
++        num_decode_draft_tokens_cpu: torch.Tensor | None,
++    ) -> GDNAttentionMetadata | None:
++        # The temporal endpoint deliberately serves one request per worker.
++        # Avoid generic boolean indexing, H2D masks and many small copies on
++        # every decode step. Preserve the accepted-state index even at K=0.
++        if (
++            self.speculative_config is None
++            or self.speculative_config.method != "temporal_gpu"
++            or self.decode_cudagraph_max_bs < 1
++            or self.vllm_config.scheduler_config.max_num_seqs != 1
++            or m.num_reqs != 1
++            or num_decode_draft_tokens_cpu is None
++            or int(num_decode_draft_tokens_cpu[0]) < 0
++        ):
++            return None
++        num_tokens = int(m.query_start_loc_cpu[1])
++        if not 1 <= num_tokens <= self.num_spec + 1:
++            return None
++        assert num_accepted_tokens is not None
++        _temporal_gdn_decode_metadata[(1,)](
++            m.block_table_tensor, m.seq_lens, num_accepted_tokens,
++            self.spec_state_indices_tensor, self.spec_query_start_loc,
++            self.spec_sequence_masks, self.spec_token_indx,
++            self.num_accepted_tokens,
++            BLOCK_SIZE=self.kv_cache_spec.block_size,
++            ALIGNED=self.vllm_config.cache_config.mamba_cache_mode == "align",
++            NUM_STATES=self.num_spec + 1, NUM_TOKENS=num_tokens,
++            BLOCK=triton.next_power_of_2(self.num_spec + 1),
++        )
++        return GDNAttentionMetadata(
++            num_prefills=0, num_prefill_tokens=0,
++            num_decodes=0, num_decode_tokens=0,
++            num_spec_decodes=1, num_spec_decode_tokens=num_tokens,
++            num_actual_tokens=m.num_actual_tokens,
++            spec_query_start_loc=self.spec_query_start_loc[:2],
++            spec_state_indices_tensor=self.spec_state_indices_tensor[:1],
++            spec_sequence_masks=self.spec_sequence_masks[:1],
++            spec_token_indx=self.spec_token_indx[:num_tokens],
++            non_spec_token_indx=self.non_spec_token_indx[:0],
++            num_accepted_tokens=self.num_accepted_tokens[:1],
++        )
++
+     def _build_chunk_metadata(
+         self,
+         prefill_query_start_loc: torch.Tensor,
+@@ -216,6 +283,12 @@ class GDNAttentionMetadataBuilder(AttentionMetadataBuilder[GDNAttentionMetadata]
+     ) -> GDNAttentionMetadata:
+         m = common_attn_metadata
+ 
++        temporal_metadata = self._build_temporal_decode_metadata(
++            m, num_accepted_tokens, num_decode_draft_tokens_cpu
++        )
++        if temporal_metadata is not None:
++            return temporal_metadata
++
+         query_start_loc = m.query_start_loc
+         query_start_loc_cpu = m.query_start_loc_cpu
+         nums_dict, batch_ptr, token_chunk_offset_ptr = None, None, None
+@@ -235,8 +308,11 @@ class GDNAttentionMetadataBuilder(AttentionMetadataBuilder[GDNAttentionMetadata]
+             num_spec_decodes = spec_sequence_masks_cpu.sum().item()
+             if (
+                 num_spec_decodes == 0
+-                or num_decode_draft_tokens_cpu[spec_sequence_masks_cpu].sum().item()
+-                == 0
++                or (
++                    num_decode_draft_tokens_cpu[spec_sequence_masks_cpu].sum().item()
++                    == 0
++                    and self.speculative_config.method != "temporal_gpu"
++                )
+             ):
+                 num_spec_decodes = 0
+                 spec_sequence_masks = None
+diff --git a/vllm/v1/attention/ops/vit_attn_wrappers.py b/vllm/v1/attention/ops/vit_attn_wrappers.py
+index b7aeb8c6a7..2575cd98cf 100644
+--- a/vllm/v1/attention/ops/vit_attn_wrappers.py
++++ b/vllm/v1/attention/ops/vit_attn_wrappers.py
+@@ -18,6 +18,7 @@ import einops
+ import torch
+ import torch.nn.functional as F
+ 
++from vllm import envs
+ from vllm._aiter_ops import rocm_aiter_ops
+ from vllm.platforms import current_platform
+ from vllm.utils.gpu_sync_debug import gpu_sync_allowed
+@@ -43,8 +44,10 @@ def flash_attn_maxseqlen_wrapper(
+     else:
+         from vllm.v1.attention.backends.fa_utils import flash_attn_varlen_func
+ 
+-        if not current_platform.is_rocm() and fa_version is not None:
+-            kwargs["fa_version"] = fa_version
++        if not current_platform.is_rocm():
++            if fa_version is not None:
++                kwargs["fa_version"] = fa_version
++            kwargs["num_splits"] = 1 if envs.VLLM_BATCH_INVARIANT else 0
+ 
+     q_len = q.size(1)
+     if cu_seqlens is None:
+diff --git a/vllm/v1/core/kv_cache_manager.py b/vllm/v1/core/kv_cache_manager.py
+index 50f185c6ac..fc3ba0b62c 100644
+--- a/vllm/v1/core/kv_cache_manager.py
++++ b/vllm/v1/core/kv_cache_manager.py
+@@ -256,6 +256,12 @@ class KVCacheManager:
+         # num_computed_tokens to be block-size aligned. Removing this limitation
+         # could slightly improve performance in the future.
+         max_cache_hit_length = request.num_tokens - 1
++        params = request.sampling_params
++        if params is not None and params.prompt_logprobs_start is not None:
++            # Predicting x[start] requires recomputing h[start - 1].
++            max_cache_hit_length = min(
++                max_cache_hit_length, params.prompt_logprobs_start - 1
++            )
+         computed_blocks, num_new_computed_tokens, num_uncached = (
+             self.coordinator.find_longest_cache_hit(
+                 request.block_hashes, max_cache_hit_length
+diff --git a/vllm/v1/core/sched/async_scheduler.py b/vllm/v1/core/sched/async_scheduler.py
+index 56a532b809..1e4cc1f9bf 100644
+--- a/vllm/v1/core/sched/async_scheduler.py
++++ b/vllm/v1/core/sched/async_scheduler.py
+@@ -42,12 +42,45 @@ class AsyncScheduler(Scheduler):
+             # Add placeholders for the new draft/spec tokens.
+             # We will update the actual spec token ids in the worker process.
+             request.spec_token_ids = self._spec_token_placeholders
++            if request.is_prompt_logprob_score or self._temporal_draft_closed(
++                request
++            ):
++                request.spec_token_ids = []
+ 
+             if self.use_v2_model_runner:
+                 # Set the next step index in which this request is eligible to be
+                 # scheduled for decode (for PP microbatching).
+                 request.next_decode_eligible_step = self.current_step + self.pp_size
+ 
++    def _temporal_draft_closed(self, request: Request) -> bool:
++        """Whether a temporal request can never receive another draft token.
++
++        Ordinary captions and gate/logprob calls have no draft. A diverged or
++        exhausted draft never proposes again: the GPU proposer requires the
++        whole emitted prefix to match. Such requests reserve no speculative
++        slots, so their steps keep plain async scheduling.
++        """
++        spec = self.vllm_config.speculative_config
++        if spec is None or spec.method != "temporal_gpu":
++            return False
++        params = request.sampling_params
++        if spec.uses_temporal_lookup():
++            # Lookup is a deterministic proposal; native rejection sampling
++            # supports both greedy and random targets with draft_probs=None.
++            # Keep all K slots, including when the GPU pads a missing match.
++            return params is None or params.prompt_logprobs is not None
++        draft = (
++            (params.extra_args or {}).get("livestar_temporal_draft")
++            if params is not None
++            else None
++        )
++        emitted = request.output_token_ids
++        return (
++            not draft
++            or len(emitted) >= len(draft)
++            or any(a != b for a, b in zip(emitted, draft))
++        )
++
+     def _update_request_with_output(
+         self, request: Request, new_token_ids: list[int], is_stale: bool = False
+     ) -> tuple[list[int], bool]:
+@@ -55,6 +88,8 @@ class AsyncScheduler(Scheduler):
+         new_token_ids, stopped = super()._update_request_with_output(
+             request, new_token_ids
+         )
++        if request.spec_token_ids and self._temporal_draft_closed(request):
++            request.spec_token_ids = []
+ 
+         # Placeholders were zeroed at preemption; a stale delivery must not
+         # decrement them (it would underflow).
+diff --git a/vllm/v1/core/sched/scheduler.py b/vllm/v1/core/sched/scheduler.py
+index b59fe6a9ed..77a3c364bf 100644
+--- a/vllm/v1/core/sched/scheduler.py
++++ b/vllm/v1/core/sched/scheduler.py
+@@ -554,7 +554,9 @@ class Scheduler(SchedulerInterface):
+         num_scheduled_tokens: dict[str, int] = {}
+         token_budget = self.max_num_scheduled_tokens
+         spec = self.vllm_config.speculative_config
+-        draft_slots = spec.max_num_new_slots_for_drafting if spec is not None else 0
++        max_draft_slots: int = (
++            spec.max_num_new_slots_for_drafting if spec is not None else 0
++        )
+         input_budget = self.scheduler_config.max_num_batched_tokens
+         if self._pause_state == PauseState.PAUSED_ALL:
+             # Do not schedule any requests when paused.
+@@ -585,6 +587,9 @@ class Scheduler(SchedulerInterface):
+         req_index = 0
+         while req_index < len(self.running) and token_budget > 0:
+             request = self.running[req_index]
++            draft_slots: int = (
++                0 if request.is_prompt_logprob_score else max_draft_slots
++            )
+             if input_budget <= draft_slots:
+                 break
+ 
+@@ -703,7 +708,11 @@ class Scheduler(SchedulerInterface):
+                     new_blocks = self.kv_cache_manager.allocate_slots(
+                         request,
+                         num_new_tokens,
+-                        num_lookahead_tokens=self.num_lookahead_tokens,
++                        num_lookahead_tokens=(
++                            0
++                            if request.is_prompt_logprob_score
++                            else self.num_lookahead_tokens
++                        ),
+                     )
+ 
+                     if new_blocks is not None:
+@@ -732,7 +741,11 @@ class Scheduler(SchedulerInterface):
+                             scheduled_running_reqs.remove(preempted_req)
+                             restored = num_scheduled_tokens.pop(preempted_req_id)
+                             token_budget += restored
+-                            input_budget += restored + draft_slots
++                            input_budget += restored + (
++                                0
++                                if preempted_req.is_prompt_logprob_score
++                                else max_draft_slots
++                            )
+                             req_to_new_blocks.pop(preempted_req_id)
+                             scheduled_spec_decode_tokens.pop(preempted_req_id, None)
+                             preempted_encoder_inputs = scheduled_encoder_inputs.pop(
+@@ -821,8 +834,6 @@ class Scheduler(SchedulerInterface):
+             step_skipped_waiting = create_request_queue(self.policy)
+ 
+             while (self.waiting or self.skipped_waiting) and token_budget > 0:
+-                if input_budget <= draft_slots:
+-                    break
+                 # Paused streaming sessions (WAITING_FOR_STREAMING_REQ) are not
+                 # in `running` but still hold a model-runner request slot.
+                 num_running = len(self.running) + self.num_waiting_for_streaming_input
+@@ -833,6 +844,11 @@ class Scheduler(SchedulerInterface):
+                 assert request_queue is not None
+ 
+                 request = request_queue.peek_request()
++                draft_slots = (
++                    0 if request.is_prompt_logprob_score else max_draft_slots
++                )
++                if input_budget <= draft_slots:
++                    break
+                 request_id = request.request_id
+ 
+                 # try to promote blocked statuses while traversing skipped queue.
+@@ -1008,7 +1024,15 @@ class Scheduler(SchedulerInterface):
+                     # preserve full cudagraph for this step.
+                     # Not for diffusion where draft tokens can't be padded.
+                     if (
+-                        (self.num_spec_tokens > 0 and self.dynamic_sd_lookup is None)
++                        (
++                            self.num_spec_tokens > 0
++                            and self.dynamic_sd_lookup is None
++                        )
++                        and not request.is_prompt_logprob_score
++                        # Temporal starts with a real target token; no draft
++                        # exists yet, even when the prompt is fully cached.
++                        and self.vllm_config.speculative_config.method
++                        != "temporal_gpu"
+                         and self.num_sampled_tokens_per_step > 0
+                         and num_new_tokens == 1
+                         and not prefill_scheduled
+@@ -1098,7 +1122,9 @@ class Scheduler(SchedulerInterface):
+                 # mismatching local and remote block counts.
+                 limit_lookahead_tokens = load_kv_async and self.num_lookahead_tokens > 0
+                 effective_lookahead_tokens = (
+-                    0 if limit_lookahead_tokens else self.num_lookahead_tokens
++                    0
++                    if limit_lookahead_tokens or request.is_prompt_logprob_score
++                    else self.num_lookahead_tokens
+                 )
+ 
+                 # Determine if we need to allocate cross-attention blocks.
+@@ -1962,18 +1988,27 @@ class Scheduler(SchedulerInterface):
+                         request.num_computed_tokens -= num_rejected
+                     if request.num_output_placeholders > 0:
+                         request.num_output_placeholders -= num_rejected
++                verified_drafts = model_runner_output.num_verified_draft_tokens
++                metric_draft_tokens = (
++                    verified_drafts.get(req_id, num_draft_tokens)
++                    if verified_drafts is not None
++                    else num_draft_tokens
++                )
+                 spec_decoding_stats = self.make_spec_decoding_stats(
+                     spec_decoding_stats,
+-                    num_draft_tokens=num_draft_tokens,
++                    num_draft_tokens=metric_draft_tokens,
+                     num_accepted_tokens=num_accepted,
+                     num_invalid_spec_tokens=scheduler_output.num_invalid_spec_tokens,
+                     request_id=req_id,
+                 )
+-                if request.spec_decode_metrics is not None:
++                if (
++                    request.spec_decode_metrics is not None
++                    and metric_draft_tokens > 0
++                ):
+                     # Exclude grammar-invalidated drafts from the proposed
+                     # count, mirroring make_spec_decoding_stats; the accepted
+                     # bucket (j) is unaffected.
+-                    adj_draft_tokens = num_draft_tokens
++                    adj_draft_tokens = metric_draft_tokens
+                     if scheduler_output.num_invalid_spec_tokens:
+                         adj_draft_tokens -= (
+                             scheduler_output.num_invalid_spec_tokens.get(req_id, 0)
+@@ -2395,7 +2430,7 @@ class Scheduler(SchedulerInterface):
+                 # The request may have been finished. Skip.
+                 continue
+ 
+-            if request.is_prefill_chunk:
++            if request.is_prefill_chunk or request.is_prompt_logprob_score:
+                 # Ignore draft tokens for prefill chunks.
+                 if request.spec_token_ids:
+                     request.spec_token_ids = []
+diff --git a/vllm/v1/engine/input_processor.py b/vllm/v1/engine/input_processor.py
+index 4cc433cbfe..6c8e69a966 100644
+--- a/vllm/v1/engine/input_processor.py
++++ b/vllm/v1/engine/input_processor.py
+@@ -354,6 +354,31 @@ class InputProcessor:
+         if isinstance(params, SamplingParams):
+             # TODO: can we avoid cloning here in multiproc case?
+             sampling_params = params.clone()
++            if sampling_params.prompt_logprobs_start is not None:
++                end: int | None = sampling_params.prompt_logprobs_end
++                if (
++                    prompt_token_ids is None
++                    or prompt_embeds is not None
++                    or end is None
++                    or end > len(prompt_token_ids)
++                ):
++                    raise VLLMValidationError(
++                        "Prompt logprob range exceeds the final token prompt "
++                        "or uses unsupported prompt embeddings.",
++                        parameter="prompt_logprobs_end",
++                    )
++                if (
++                    self.vllm_config.use_v2_model_runner
++                    or self.vllm_config.kv_transfer_config is not None
++                    or self.cache_config.kv_sharing_fast_prefill
++                    or self.model_config.logprobs_mode
++                    not in ("raw_logprobs", "processed_logprobs")
++                ):
++                    raise VLLMValidationError(
++                        "Prompt logprob ranges require model runner V1, "
++                        "logprobs mode, and no KV transfer or fast prefill.",
++                        parameter="prompt_logprobs_start",
++                    )
+             # If unset max tokens, then generate up to the max_model_len.
+             if sampling_params.max_tokens is None:
+                 seq_len = length_from_prompt_token_ids_or_embeds(
+diff --git a/vllm/v1/engine/logprobs.py b/vllm/v1/engine/logprobs.py
+index 8eef567b07..6a79b03891 100644
+--- a/vllm/v1/engine/logprobs.py
++++ b/vllm/v1/engine/logprobs.py
+@@ -38,6 +38,7 @@ class LogprobsProcessor:
+     cumulative_logprob: float | None
+     num_logprobs: int | None
+     num_prompt_logprobs: int | None
++    _prompt_token_ids: list[int] | None = None
+ 
+     @classmethod
+     def from_new_request(
+@@ -60,10 +61,14 @@ class LogprobsProcessor:
+             prompt_logprobs=(
+                 None
+                 if num_prompt_logprobs is None
+-                else create_prompt_logprobs(sampling_params.flat_logprobs)
++                else create_prompt_logprobs(
++                    sampling_params.flat_logprobs
++                    and sampling_params.prompt_logprobs_start is None
++                )
+             ),
+             num_prompt_logprobs=num_prompt_logprobs,
+             num_logprobs=num_logprobs,
++            _prompt_token_ids=request.prompt_token_ids,
+         )
+ 
+     def _update_sample_logprobs(self, logprobs_lists: LogprobsLists) -> None:
+@@ -135,6 +140,16 @@ class LogprobsProcessor:
+         assert self.prompt_logprobs is not None
+ 
+         token_ids, logprobs, ranks, *_ = prompt_logprobs_tensors
++        positions: list[int] | None = None
++        if prompt_logprobs_tensors.prompt_start is not None:
++            valid_indices: list[int] = (ranks > 0).nonzero().flatten().tolist()
++            positions = [
++                prompt_logprobs_tensors.prompt_start + index
++                for index in valid_indices
++            ]
++            token_ids = token_ids[valid_indices]
++            logprobs = logprobs[valid_indices]
++            ranks = ranks[valid_indices]
+ 
+         # Recover shapes.
+         num_prompt_tokens, num_logprobs = logprobs.shape
+@@ -156,6 +171,9 @@ class LogprobsProcessor:
+ 
+         # Make Logprob for each position.
+         for pos in range(num_prompt_tokens):
++            if positions is not None:
++                while len(self.prompt_logprobs) < positions[pos]:
++                    self.prompt_logprobs.append(None)
+             # Handle flattening and UTF-8 correction per position
+             offset = pos * num_logprobs
+             offset_end = offset + num_logprobs
+@@ -169,6 +187,11 @@ class LogprobsProcessor:
+                 # Context: preceding prompt tokens accumulated in
+                 # self.prompt_logprobs from previous loop iterations.
+                 context_token_ids = self._get_sampled_context_ids(self.prompt_logprobs)
++                if positions is not None and self._prompt_token_ids is not None:
++                    absolute_pos: int = positions[pos]
++                    context_token_ids = self._prompt_token_ids[
++                        max(0, absolute_pos - 4) : absolute_pos
++                    ]
+                 # Apply UTF-8 correction within this position's token boundaries
+                 decoded_tokens_for_pos = self._verify_tokens(
+                     decoded_tokens_list=decoded_tokens_slice,
+@@ -186,6 +209,11 @@ class LogprobsProcessor:
+                 self.num_prompt_logprobs,
+             )
+ 
++        prompt_length: int | None = prompt_logprobs_tensors.prompt_length
++        if prompt_length is not None:
++            while len(self.prompt_logprobs) < prompt_length:
++                self.prompt_logprobs.append(None)
++
+     def pop_prompt_logprobs(self) -> PromptLogprobs | None:
+         """Pop and return all request prompt logprobs
+ 
+diff --git a/vllm/v1/outputs.py b/vllm/v1/outputs.py
+index e94380825f..083d24411d 100644
+--- a/vllm/v1/outputs.py
++++ b/vllm/v1/outputs.py
+@@ -90,6 +90,9 @@ class LogprobsTensors(NamedTuple):
+     # boundaries only exist on device (adaptive verification); rides along on
+     # the async D2H copy.
+     cu_num_generated_tokens_tensor: torch.Tensor | None = None
++    # Absolute target position and full prompt length for aligned prompt scores.
++    prompt_start: int | None = None
++    prompt_length: int | None = None
+ 
+     def tolists(self, cu_num_generated_tokens: list[int] | None = None):
+         if cu_num_generated_tokens is None:
+@@ -110,12 +113,15 @@ class LogprobsTensors(NamedTuple):
+         cu_tensor = self.cu_num_generated_tokens_tensor
+         if cu_tensor is not None:
+             cu_tensor = cu_tensor.to("cpu", non_blocking=True)
+-        return LogprobsTensors(
+-            self.logprob_token_ids.to("cpu", non_blocking=True),
+-            self.logprobs.to("cpu", non_blocking=True),
+-            self.selected_token_ranks.to("cpu", non_blocking=True),
+-            self.cu_num_generated_tokens,
+-            cu_tensor,
++        return self._replace(
++            logprob_token_ids=self.logprob_token_ids.to(
++                "cpu", non_blocking=True
++            ),
++            logprobs=self.logprobs.to("cpu", non_blocking=True),
++            selected_token_ranks=self.selected_token_ranks.to(
++                "cpu", non_blocking=True
++            ),
++            cu_num_generated_tokens_tensor=cu_tensor,
+         )
+ 
+     def filter(self, mask: torch.Tensor) -> "LogprobsTensors":
+@@ -369,6 +375,10 @@ class ModelRunnerOutput:
+     # ``None`` when ``return_sampling_mask`` is off.
+     sampling_masks: SamplingMaskLists | None = None
+ 
++    # GPU token proposers may trim optimistic slots on the worker. Metrics must
++    # count actual verification, while scheduler rollback keeps allocated counts.
++    num_verified_draft_tokens: dict[str, int] | None = None
++
+     @staticmethod
+     def with_kv_conn_output_only(
+         kv_connector_output: KVConnectorOutput | None,
+diff --git a/vllm/v1/request.py b/vllm/v1/request.py
+index 8b453a0906..b07adcbc4d 100644
+--- a/vllm/v1/request.py
++++ b/vllm/v1/request.py
+@@ -317,6 +317,16 @@ class Request:
+             return self.pooling_params.skip_reading_prefix_cache
+         return False
+ 
++    @property
++    def is_prompt_logprob_score(self) -> bool:
++        """Whether only prompt scores and one unused decode token are needed."""
++        params: SamplingParams | None = self.sampling_params
++        return (
++            params is not None
++            and params.prompt_logprobs is not None
++            and params.max_tokens == 1
++        )
++
+     def is_finished(self) -> bool:
+         return RequestStatus.is_finished(self.status)
+ 
+diff --git a/vllm/v1/sample/ops/bad_words.py b/vllm/v1/sample/ops/bad_words.py
+index 62ea430ac6..f4ab1f6cf4 100644
+--- a/vllm/v1/sample/ops/bad_words.py
++++ b/vllm/v1/sample/ops/bad_words.py
+@@ -2,18 +2,177 @@
+ # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
+ 
+ import torch
++from vllm.triton_utils import tl, triton
+ 
+ _SMALLEST_LOGIT = float("-inf")
+ 
++# Single-token bad words are banned at every position; mask them with one
++# cached index instead of one tiny fill kernel per word per position.
++_SINGLE_TOKEN_INDEX: dict[tuple[torch.device, tuple[int, ...]], torch.Tensor] = {}
++_TEMPORAL_BAD_MASK: dict[tuple, torch.Tensor] = {}
++
++
++@triton.jit(do_not_specialize=["prompt_length", "output_length"])
++def _temporal_history_counts(prompt, output, counts,
++                             prompt_length, output_length,
++                             VOCAB: tl.constexpr, BLOCK: tl.constexpr):
++    offsets = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)
++    if tl.program_id(1) == 0:
++        ids = tl.load(prompt + offsets, offsets < prompt_length, other=VOCAB)
++        tl.atomic_or(counts + ids, 1, (ids >= 0) & (ids < VOCAB), sem="relaxed")
++    else:
++        ids = tl.load(output + offsets, offsets < output_length, other=VOCAB)
++        tl.atomic_add(counts + VOCAB + ids, 1, (ids >= 0) & (ids < VOCAB), sem="relaxed")
++
++
++@triton.jit
++def _temporal_penalized_argmax(logits, counts, draft, banned, repetition,
++                               presence, frequency, partial_values, partial_ids,
++                               VOCAB: tl.constexpr, STRIDE: tl.constexpr,
++                               K: tl.constexpr, PARTS: tl.constexpr,
++                               BLOCK: tl.constexpr):
++    row, part = tl.program_id(0), tl.program_id(1)
++    ids = part * BLOCK + tl.arange(0, BLOCK)
++    valid = ids < VOCAB
++    value = tl.load(logits + row * STRIDE + ids, valid, other=-float("inf")).to(tl.float32)
++    in_prompt = tl.load(counts + ids, valid, other=0) != 0
++    out_count = tl.load(counts + VOCAB + ids, valid, other=0)
++    for i in range(K):
++        token = tl.load(draft + i)
++        out_count += ((i < row) & (ids == token)).to(tl.int32)
++    repeated = in_prompt | (out_count > 0)
++    penalty = tl.load(repetition)
++    penalized = tl.where(value > 0, tl.div_rn(value, penalty), value * penalty)
++    value = tl.where(repeated, penalized, value)
++    value = value - tl.load(frequency) * out_count.to(tl.float32)
++    value = value - tl.load(presence) * (out_count > 0).to(tl.float32)
++    is_banned = tl.load(banned + ids, valid, other=True)
++    value = tl.where(valid & ~is_banned, value, -float("inf"))
++    nan_id = tl.min(tl.where(valid & (value != value), ids, 2147483647), 0)
++    maximum = tl.max(value, 0)
++    index = tl.min(tl.where(valid & (value == maximum), ids, 2147483647), 0)
++    tl.store(partial_values + row * PARTS + part,
++             tl.where(nan_id != 2147483647, float("nan"), maximum))
++    tl.store(partial_ids + row * PARTS + part,
++             tl.where(nan_id != 2147483647, nan_id, index))
++
++
++@triton.jit
++def _temporal_finish_greedy(values, ids, draft, output,
++                            K: tl.constexpr, PARTS: tl.constexpr,
++                            BLOCK: tl.constexpr):
++    offsets = tl.arange(0, BLOCK)
++    alive = True
++    for row in range(K + 1):
++        value = tl.load(values + row * PARTS + offsets, offsets < PARTS, other=-float("inf"))
++        index = tl.load(ids + row * PARTS + offsets, offsets < PARTS, other=2147483647)
++        nan_id = tl.min(tl.where(value != value, index, 2147483647), 0)
++        maximum = tl.max(value, 0)
++        token = tl.min(tl.where(value == maximum, index, 2147483647), 0)
++        token = tl.where(nan_id != 2147483647, nan_id, token)
++        tl.store(output + row, tl.where(alive, token, -1))
++        if row < K:
++            alive = alive & (token == tl.load(draft + row))
++
++
++def sample_temporal_greedy(logits, sampling, metadata):
++    """Exact single-request greedy verification for the common caption policy.
++
++    Fuse penalty application, singleton exclusions and argmax across target and
++    bonus positions. Unhandled sampling policies retain the native sampler.
++    """
++    from vllm.v1.sample.logits_processor.builtin import (
++        LogitBiasLogitsProcessor, MinTokensLogitsProcessor,
++    )
++    from vllm.v1.sample.ops.penalties import _convert_to_tensors
++    from vllm.v1.outputs import SamplerOutput
++
++    k = metadata.max_spec_len
++    if (
++        not sampling.all_greedy
++        or sampling.max_num_logprobs is not None
++        or sampling.logprob_token_ids
++        or sampling.allowed_token_ids_mask is not None
++        or sampling.prompt_token_ids is None
++        or sampling.no_penalties
++        or metadata.num_draft_tokens != [k]
++        or not 1 <= k <= 16
++        or logits.shape[0] != k + 1
++        or logits.stride(1) != 1
++    ):
++        return None
++    holder = sampling.thinking_budget_state_holder
++    if holder is not None and holder.has_tracked_requests():
++        return None
++    for processor in sampling.logitsprocs.non_argmax_invariant:
++        if isinstance(processor, MinTokensLogitsProcessor) and not processor.min_toks:
++            continue
++        if isinstance(processor, LogitBiasLogitsProcessor) and not processor.biases:
++            continue
++        return None
++    bad_words = sampling.bad_words_token_ids.get(0, [])
++    if any(len(ids) != 1 for ids in bad_words):
++        return None
++    vocab = logits.shape[1]
++    key = (logits.device, vocab, tuple(ids[0] for ids in bad_words))
++    banned = _TEMPORAL_BAD_MASK.get(key)
++    if banned is None:
++        if len(_TEMPORAL_BAD_MASK) >= 64:
++            _TEMPORAL_BAD_MASK.clear()
++        banned = torch.zeros(vocab, dtype=torch.bool, device=logits.device)
++        index = _single_token_index(logits, bad_words)
++        if index is not None:
++            banned.index_fill_(0, index, True)
++        _TEMPORAL_BAD_MASK[key] = banned
++    prompt = sampling.prompt_token_ids
++    output = _convert_to_tensors(sampling.output_token_ids, vocab, logits.device)
++    counts = torch.zeros((2, vocab), dtype=torch.int32, device=logits.device)
++    _temporal_history_counts[(triton.cdiv(max(prompt.numel(), output.numel()), 256), 2)](
++        prompt, output, counts, prompt.numel(), output.numel(),
++        VOCAB=vocab, BLOCK=256)
++    parts = triton.cdiv(vocab, 1024)
++    values = torch.empty((k + 1, parts), dtype=torch.float32, device=logits.device)
++    indices = torch.empty((k + 1, parts), dtype=torch.int32, device=logits.device)
++    _temporal_penalized_argmax[(k + 1, parts)](
++        logits, counts, metadata.draft_token_ids, banned,
++        sampling.repetition_penalties, sampling.presence_penalties,
++        sampling.frequency_penalties, values, indices,
++        VOCAB=vocab, STRIDE=logits.stride(0), K=k, PARTS=parts, BLOCK=1024,
++        enable_fp_fusion=False)
++    result = torch.empty((1, k + 1), dtype=torch.int32, device=logits.device)
++    _temporal_finish_greedy[(1,)](
++        values, indices, metadata.draft_token_ids, result,
++        K=k, PARTS=parts, BLOCK=triton.next_power_of_2(parts))
++    return SamplerOutput(sampled_token_ids=result, logprobs_tensors=None)
++
++
++def _single_token_index(
++    logits: torch.Tensor, bad_words_token_ids: list[list[int]]
++) -> torch.Tensor | None:
++    singles = tuple(ids[0] for ids in bad_words_token_ids if len(ids) == 1)
++    if not singles:
++        return None
++    key = (logits.device, singles)
++    index = _SINGLE_TOKEN_INDEX.get(key)
++    if index is None:
++        if len(_SINGLE_TOKEN_INDEX) >= 64:
++            _SINGLE_TOKEN_INDEX.clear()
++        index = torch.tensor(singles, dtype=torch.long, device=logits.device)
++        _SINGLE_TOKEN_INDEX[key] = index
++    return index
++
+ 
+ def _apply_bad_words_single_batch(
+     logits: torch.Tensor,
+     bad_words_token_ids: list[list[int]],
+     past_tokens_ids: list[int],
++    skip_single_tokens: bool = False,
+ ) -> None:
+     for bad_word_ids in bad_words_token_ids:
+         if len(bad_word_ids) > len(past_tokens_ids) + 1:
+             continue
++        if skip_single_tokens and len(bad_word_ids) == 1:
++            continue
+ 
+         prefix_length = len(bad_word_ids) - 1
+         last_token_id = bad_word_ids[-1]
+@@ -33,7 +192,12 @@ def apply_bad_words(
+     past_tokens_ids: list[list[int]],
+ ) -> None:
+     for i, bad_words_ids in bad_words_token_ids.items():
+-        _apply_bad_words_single_batch(logits[i], bad_words_ids, past_tokens_ids[i])
++        index = _single_token_index(logits, bad_words_ids)
++        if index is not None:
++            logits[i].index_fill_(0, index, _SMALLEST_LOGIT)
++        _apply_bad_words_single_batch(
++            logits[i], bad_words_ids, past_tokens_ids[i], index is not None
++        )
+ 
+ 
+ def apply_bad_words_with_drafts(
+@@ -46,11 +210,17 @@ def apply_bad_words_with_drafts(
+     remaining = len(bad_words_token_ids)
+     for i, n in enumerate(num_draft_tokens):
+         if (bad_words_ids := bad_words_token_ids.get(i)) is not None:
++            index = _single_token_index(logits, bad_words_ids)
++            if index is not None and n:
++                logits[start_idx : start_idx + n].index_fill_(
++                    1, index, _SMALLEST_LOGIT
++                )
+             for draft_idx in range(start_idx, start_idx + n):
+                 _apply_bad_words_single_batch(
+                     logits[draft_idx],
+                     bad_words_ids,
+                     past_tokens_ids[draft_idx],
++                    index is not None,
+                 )
+             remaining -= 1
+             if not remaining:
+diff --git a/vllm/v1/worker/gpu_model_runner.py b/vllm/v1/worker/gpu_model_runner.py
+index 6d35dc73ca..cf06b3ddf9 100644
+--- a/vllm/v1/worker/gpu_model_runner.py
++++ b/vllm/v1/worker/gpu_model_runner.py
+@@ -258,6 +258,16 @@ if TYPE_CHECKING:
+ 
+ logger = init_logger(__name__)
+ 
++# Hybrid Qwen3.5 checkpoints ship as text, multimodal, dense-MoE and text-MoE
++# variants; the temporal fast paths apply to every one of them.
++QWEN3_5_FAMILY_TYPES = frozenset(
++    {"qwen3_5", "qwen3_5_moe", "qwen3_5_text", "qwen3_5_moe_text"}
++)
++
++
++def _is_qwen3_5_family(hf_config) -> bool:
++    return getattr(hf_config, "model_type", None) in QWEN3_5_FAMILY_TYPES
++
+ 
+ def _get_parameter_for_reload(model: nn.Module, name: str) -> nn.Parameter:
+     """Resolve checkpoint names without changing the model's module tree."""
+@@ -657,8 +667,19 @@ class GPUModelRunner(
+                     device=self.device,
+                     runner=self,
+                 )
+-            elif self.speculative_config.use_ngram_gpu():
+-                self.drafter = NgramProposerGPU(self.vllm_config, self.device, self)
++            elif self.speculative_config.uses_gpu_token_proposer():
++                if self.speculative_config.method == "temporal_gpu":
++                    from livestar_vllm_service.temporal_proposer import (
++                        TemporalProposerGPU,
++                    )
++
++                    self.drafter = TemporalProposerGPU(
++                        self.vllm_config, self.device, self
++                    )
++                else:
++                    self.drafter = NgramProposerGPU(
++                        self.vllm_config, self.device, self
++                    )
+                 self.num_tokens_no_spec_gpu = torch.zeros(
+                     self.max_num_reqs, dtype=torch.int32, device=device
+                 )
+@@ -942,7 +963,7 @@ class GPUModelRunner(
+         self._num_valid_draft_tokens_copy_stream: torch.cuda.Stream | None = None
+         if (
+             self.speculative_config is not None
+-            and self.speculative_config.use_ngram_gpu()
++            and self.speculative_config.uses_gpu_token_proposer()
+         ):
+             self._num_valid_draft_tokens_cpu = torch.empty(
+                 self.max_num_reqs, dtype=torch.int32, pin_memory=PIN_MEMORY
+@@ -1266,7 +1287,7 @@ class GPUModelRunner(
+ 
+         is_ngram_gpu = (
+             self.speculative_config is not None
+-            and self.speculative_config.use_ngram_gpu()
++            and self.speculative_config.uses_gpu_token_proposer()
+         )
+         if is_ngram_gpu:
+             ngram_gpu_new_reqs: list[CachedRequestState] = []
+@@ -1351,16 +1372,25 @@ class GPUModelRunner(
+         original_num_spec_per_req: dict[str, int] = {}
+         if (
+             self.speculative_config is not None
+-            and self.speculative_config.use_ngram_gpu()
++            and self.speculative_config.uses_gpu_token_proposer()
+         ):
+             for req_id, toks in scheduled_spec_tokens.items():
+                 original_num_spec_per_req[req_id] = len(toks)
+-            update_scheduler_for_invalid_drafts(
+-                self._num_valid_draft_tokens_event,
+-                self._num_valid_draft_tokens_cpu,
+-                scheduler_output,
+-                self.input_batch.req_id_to_index,
+-            )
++            # The valid-count copy is only read for scheduled draft slots.
++            # Temporal steps without slots must not wait for the previous
++            # step's GPU work, or async scheduling loses its CPU/GPU overlap.
++            # Temporal lookup pads every proposal to K on the GPU and keeps
++            # the uniform K+1 step, so it never trims and never waits.
++            if not self.speculative_config.uses_temporal_lookup() and (
++                scheduled_spec_tokens
++                or self.speculative_config.method != "temporal_gpu"
++            ):
++                update_scheduler_for_invalid_drafts(
++                    self._num_valid_draft_tokens_event,
++                    self._num_valid_draft_tokens_cpu,
++                    scheduler_output,
++                    self.input_batch.req_id_to_index,
++                )
+         if self.use_async_spec_decode:
+             self.prev_num_draft_tokens.np.fill(0)
+ 
+@@ -1974,6 +2004,45 @@ class GPUModelRunner(
+ 
+         return encoder_seq_lens, encoder_seq_lens_cpu
+ 
++    def _temporal_gdn_stable_decode(self, num_scheduled_tokens: np.ndarray) -> bool:
++        """Keep single-request GDN decode asynchronous inside a state block.
++
++        Align-mode CPU preprocessing is only needed when the running state can
++        migrate between blocks. Use a conservative interval around the CPU's
++        optimistic token count; ambiguous boundaries retain the native path.
++        """
++        if (
++            not self.use_async_spec_decode
++            or self.speculative_config is None
++            or self.speculative_config.method != "temporal_gpu"
++            or not _is_qwen3_5_family(self.model_config.hf_config)
++            or self.cache_config.mamba_cache_mode != "align"
++            or self.max_num_reqs != 1
++            or self.input_batch.num_reqs != 1
++        ):
++            return False
++        req_id = self.input_batch.req_ids[0]
++        prev_index = self.input_batch.prev_req_id_to_index
++        if not prev_index or prev_index.get(req_id) != 0:
++            return False
++        state_idx = self.mamba_state_idx.get(req_id)
++        if state_idx is None:
++            return False
++        k = self.speculative_config.num_speculative_tokens
++        query_len = int(num_scheduled_tokens[0])
++        computed = int(self.input_batch.num_computed_tokens_cpu[0])
++        margin = 2 * (k + 1)
++        if (
++            not 1 <= query_len <= k + 1
++            or computed < self.input_batch.num_prompt_tokens[0]
++        ):
++            return False
++        block_size = self._get_mamba_bufs().preprocess.mamba_spec.block_size
++        return (
++            (computed - margin - 1) // block_size == state_idx
++            and (computed + query_len + margin - 1) // block_size == state_idx
++        )
++
+     def _prepare_inputs(
+         self,
+         scheduler_output: "SchedulerOutput",
+@@ -2126,8 +2195,16 @@ class GPUModelRunner(
+         # _update_states_after_model_execute for hybrid models).
+         # Skipped under async scheduling (non-align): the CPU copy races with
+         # the in-flight D2H copy and with input-batch row moves.
+-        needs_cpu_accepted_counts = self.num_accepted_tokens_event is not None and not (
+-            self.use_async_scheduling and self.cache_config.mamba_cache_mode != "align"
++        self._temporal_stable_mamba_decode = self._temporal_gdn_stable_decode(
++            num_scheduled_tokens
++        )
++        needs_cpu_accepted_counts = (
++            not self._temporal_stable_mamba_decode
++            and self.num_accepted_tokens_event is not None
++            and not (
++                self.use_async_scheduling
++                and self.cache_config.mamba_cache_mode != "align"
++            )
+         )
+         if needs_cpu_accepted_counts:
+             assert self.num_accepted_tokens_event is not None
+@@ -2558,7 +2635,12 @@ class GPUModelRunner(
+             )
+ 
+             extra_attn_metadata_args = {}
+-            if use_spec_decode and isinstance(
++            temporal_gdn = (
++                isinstance(builder, GDNAttentionMetadataBuilder)
++                and self.speculative_config is not None
++                and self.speculative_config.method == "temporal_gpu"
++            )
++            if (use_spec_decode or temporal_gdn) and isinstance(
+                 builder,
+                 (
+                     Mamba2AttentionMetadataBuilder,
+@@ -2576,6 +2658,13 @@ class GPUModelRunner(
+                         :num_reqs_padded
+                     ],
+                 )
++                if temporal_gdn and not use_spec_decode:
++                    # A closed/exhausted prefix draft can follow a step that
++                    # accepted several tokens. GDN must select that accepted
++                    # recurrent/conv state even with no new draft tokens.
++                    extra_attn_metadata_args["num_decode_draft_tokens_cpu"] = (
++                        torch.where(common_attn_metadata.is_prefilling, -1, 0)
++                    )
+                 if (
+                     isinstance(builder, Mamba2AttentionMetadataBuilder)
+                     and self.mamba_prev_last_scheduled_idx is not None
+@@ -3765,6 +3854,19 @@ class GPUModelRunner(
+             self.input_batch.update_async_spec_token_ids(draft_token_ids_cpu)
+ 
+         draft_probs = self._get_spec_decode_draft_probs(spec_decode_metadata)
++        if (
++            self.speculative_config.method == "temporal_gpu"
++            and _is_qwen3_5_family(self.model_config.hf_config)
++            and self.max_num_reqs == 1
++            and not self.rejection_sampler.synthetic_mode
++        ):
++            from vllm.v1.sample.ops.bad_words import sample_temporal_greedy
++
++            fast_output = sample_temporal_greedy(
++                logits, sampling_metadata, spec_decode_metadata
++            )
++            if fast_output is not None:
++                return fast_output
+         sampler_output = self.rejection_sampler(
+             spec_decode_metadata,
+             draft_probs,
+@@ -4071,6 +4173,22 @@ class GPUModelRunner(
+         has_encoder_output = (
+             self.model_config.is_encoder_decoder and num_encoder_reqs > 0
+         )
++        temporal_hybrid_prefill = (
++            force_uniform_decode is None
++            and self.model_config.is_hybrid
++            and self.speculative_config is not None
++            and self.speculative_config.method == "temporal_gpu"
++            and bool(
++                np.any(
++                    self.input_batch.num_computed_tokens_cpu[:num_reqs]
++                    < self.input_batch.num_prompt_tokens[:num_reqs]
++                )
++            )
++        )
++        if temporal_hybrid_prefill:
++            # A K+1-token (possibly cached) prefill has the verification
++            # shape but must initialize GDN state, not replay its decode graph.
++            uniform_decode = False
+ 
+         # Compute LoRA state for cudagraph dispatch
+         num_active_loras = (
+@@ -4287,7 +4405,7 @@ class GPUModelRunner(
+         # The replace is much faster than deepcopy.
+         if (
+             self.speculative_config is not None
+-            and self.speculative_config.use_ngram_gpu()
++            and self.speculative_config.uses_gpu_token_proposer()
+         ):
+             num_scheduled_tokens_copy = scheduler_output.num_scheduled_tokens.copy()
+             spec_decode_tokens_copy = (
+@@ -4424,7 +4542,30 @@ class GPUModelRunner(
+             )
+             pad_attn = cudagraph_mode == CUDAGraphMode.FULL
+ 
+-            if self.cache_config.mamba_cache_mode == "align":
++            if (
++                self.cache_config.mamba_cache_mode == "align"
++                and self._temporal_stable_mamba_decode
++            ):
++                # Same request and same state block: the GPU postprocess output
++                # already contains the accepted-state slot. No D2H round trip,
++                # CPU state migration or early deferred-count wait is needed.
++                ctx = self._get_mamba_bufs().postprocess_align
++                assert ctx is not None and ctx.is_initialized
++                self.num_accepted_tokens.gpu[:1].copy_(
++                    ctx.num_accepted_tokens_out[:1]
++                )
++                req_id = self.input_batch.req_ids[0]
++                ctx.mamba_state_idx_buf.gpu[:1].fill_(self.mamba_state_idx[req_id])
++                ctx.num_scheduled_tokens_buf.gpu[:1].fill_(
++                    int(num_scheduled_tokens_np[0])
++                )
++                ctx.num_computed_tokens_buf.gpu[:1].copy_(
++                    self.num_computed_tokens[:1]
++                )
++                ctx.num_draft_tokens_buf.gpu[:1].fill_(
++                    len(scheduler_output.scheduled_spec_decode_tokens.get(req_id, []))
++                )
++            elif self.cache_config.mamba_cache_mode == "align":
+                 # preprocess_mamba reads req_state.num_computed_tokens (CPU)
+                 # to decide copy operations, so we must apply deferred
+                 # corrections before it runs.
+@@ -4640,6 +4781,10 @@ class GPUModelRunner(
+         if common_attn_metadata is None:
+             return False
+         assert self.speculative_config is not None
++        if self.speculative_config.method == "temporal_gpu":
++            # Token lookup has no draft KV; the proposer bounds itself by the
++            # target context and must refresh valid counts even near its end.
++            return True
+         # DFlash queries one extra token (the bonus token) beyond num_spec_tokens
+         num_drafter_query_tokens = self.num_spec_tokens + (
+             1 if self.speculative_config.use_dflash() else 0
+@@ -4774,7 +4919,7 @@ class GPUModelRunner(
+                         # Prevent hang when DP ranks disagree on input_fits_in_drafter
+                         self.drafter.dummy_run(num_tokens=1)
+             elif (
+-                spec_config.use_ngram_gpu()
++                spec_config.uses_gpu_token_proposer()
+                 and not spec_config.disable_padded_drafter_batch
+             ):
+                 assert isinstance(self.drafter, NgramProposerGPU)
+@@ -4879,6 +5024,15 @@ class GPUModelRunner(
+                 cudagraph_stats=cudagraph_stats,
+                 routed_experts=None,
+             )
++            if spec_config is not None and spec_config.method == "temporal_gpu":
++                output.num_verified_draft_tokens = {
++                    req_id: len(
++                        scheduler_output.scheduled_spec_decode_tokens.get(
++                            req_id, ()
++                        )
++                    )
++                    for req_id in req_ids_output_copy
++                }
+ 
+         if not self.use_async_scheduling:
+             if self.routed_experts_initialized:
+@@ -5141,7 +5295,7 @@ class GPUModelRunner(
+                 self.input_batch.token_ids_cpu,
+                 slot_mappings=slot_mappings,
+             )
+-        elif spec_config.use_ngram_gpu():
++        elif spec_config.uses_gpu_token_proposer():
+             assert isinstance(self.drafter, NgramProposerGPU)
+             (
+                 next_token_ids,
+@@ -5740,6 +5894,10 @@ class GPUModelRunner(
+                 continue
+ 
+             num_prompt_tokens = len(request.prompt_token_ids)
++            params = request.sampling_params
++            assert params is not None
++            score_start: int = params.prompt_logprobs_start or 1
++            score_end: int = params.prompt_logprobs_end or num_prompt_tokens
+             prompt_token_ids = async_tensor_h2d(
+                 request.prompt_token_ids, device=self.device
+             )
+@@ -5747,11 +5905,13 @@ class GPUModelRunner(
+             # Set up target LogprobsTensors object.
+             logprobs_tensors = request.in_progress_prompt_logprobs_cpu
+             if logprobs_tensors is None:
+-                # Create empty logprobs CPU tensors for the entire prompt.
+-                # If chunked, we'll copy in slice by slice.
++                # Rank zero marks unwritten rows; never expose their storage.
+                 logprobs_tensors = LogprobsTensors.empty_cpu(
+-                    num_prompt_tokens - 1, num_prompt_logprobs + 1
++                    score_end - score_start, num_prompt_logprobs + 1
++                )._replace(
++                    prompt_start=score_start, prompt_length=num_prompt_tokens
+                 )
++                logprobs_tensors.selected_token_ranks.zero_()
+                 request.in_progress_prompt_logprobs_cpu = logprobs_tensors
+ 
+             # Determine number of logits to retrieve.
+@@ -5770,7 +5930,9 @@ class GPUModelRunner(
+                 completed_prefill_reqs.append(req_id)
+                 prompt_logprobs_dict[req_id] = logprobs_tensors
+ 
+-            if num_logits <= 0:
++            target_start: int = max(start_tok, score_start)
++            target_end: int = min(start_tok + num_logits, score_end)
++            if target_start >= target_end:
+                 # This can happen for the final chunk if we prefilled exactly
+                 # (num_prompt_tokens - 1) tokens for this request in the prior
+                 # step. There are no more prompt logprobs to produce.
+@@ -5781,13 +5943,15 @@ class GPUModelRunner(
+             # then there is prompt logprob generated for each index.
+             req_idx = self.input_batch.req_id_to_index[req_id]
+             offset = self.query_start_loc.np[req_idx].item()
++            offset += target_start - start_tok
++            num_logits = target_end - target_start
+             prompt_hidden_states = hidden_states[offset : offset + num_logits]
+             logits = self.model.compute_logits(prompt_hidden_states)
+ 
+             # Get the "target" tokens for each index. For prompt at index i,
+             # the token at prompt index i+1 is the "sampled" token we want
+             # to gather the logprob for.
+-            tgt_token_ids = prompt_token_ids[start_tok : start_tok + num_logits]
++            tgt_token_ids = prompt_token_ids[target_start:target_end]
+ 
+             # Compute prompt scores respecting logprobs_mode.
+             # NOTE: prompt tokens skip sampling processors, so
+@@ -5801,7 +5965,9 @@ class GPUModelRunner(
+             )
+ 
+             # Transfer GPU->CPU async.
+-            chunk_slice = slice(start_idx, start_idx + num_logits)
++            chunk_slice = slice(
++                target_start - score_start, target_end - score_start
++            )
+             logprobs_tensors.logprob_token_ids[chunk_slice].copy_(
+                 token_ids, non_blocking=True
+             )
+@@ -7291,6 +7457,25 @@ class GPUModelRunner(
+         self.cudagraph_dispatcher.initialize_cudagraph_keys(
+             cudagraph_mode, self.uniform_decode_query_len
+         )
++        if (
++            self.speculative_config
++            and self.speculative_config.method == "temporal_gpu"
++        ):
++            self.drafter.add_short_decode_graphs(
++                self.cudagraph_dispatcher,
++                # GDN supports uniform decode batches. The proposer only adds
++                # the exact one-token shape when max_num_seqs == 1, which is
++                # uniform as well. The temporal prefill guard above prevents
++                # a short real prefill from replaying this decode graph.
++                all_attention_supports_full=(
++                    min_cg_support == AttentionCGSupport.ALWAYS
++                    or (
++                        min_cg_support == AttentionCGSupport.UNIFORM_BATCH
++                        and _is_qwen3_5_family(self.model_config.hf_config)
++                        and not self.speculative_config.temporal_lookup
++                    )
++                ),
++            )
+ 
+         # Initialize drafter's cudagraph dispatcher if using spec decode.
+         if self.speculative_config and (

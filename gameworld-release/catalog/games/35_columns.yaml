@@ -1,0 +1,40 @@
+game_rules: |
+  You are playing Columns, a falling-block puzzle game.
+  Each falling piece is a vertical column of three colored jewels.
+  Match three or more jewels of the same color horizontally, vertically, or diagonally to clear them.
+  Move the falling column sideways and cycle the order of its colors to make matches.
+  The game ends when the well fills up. Clearing jewels raises the level and falling speed.
+game_roles:
+  - name: player
+    prompt:
+      role_section: |
+        You control the falling jewel column. Build matches and keep the well playable.
+      computer_use_controls_section: |
+        ACTION SPACE (ONLY LEGAL ACTIONS):
+        - ArrowLeft / ArrowRight: move the falling column left or right
+        - ArrowUp: cycle the order of the three colors
+        - ArrowDown: soft drop
+        - Space: hard drop to the bottom
+    computer_use_controls:
+      allowed_keys: [ArrowLeft, ArrowRight, ArrowUp, ArrowDown, Space]
+      allow_clicks: false
+      hold_duration: 0.1
+    semantic_controls:
+      - id: wait
+        description: Wait briefly.
+        binding: {action: wait, duration: 0.2}
+      - id: move_left
+        description: Move the column left.
+        binding: {action: press_key, key: ArrowLeft}
+      - id: move_right
+        description: Move the column right.
+        binding: {action: press_key, key: ArrowRight}
+      - id: cycle_colors
+        description: Cycle the order of the column colors.
+        binding: {action: press_key, key: ArrowUp}
+      - id: soft_drop
+        description: Soft drop the column.
+        binding: {action: press_key, key: ArrowDown}
+      - id: hard_drop
+        description: Hard drop the column.
+        binding: {action: press_key, key: Space}

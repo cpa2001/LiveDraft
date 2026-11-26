@@ -1,0 +1,36 @@
+game_rules: |
+  You are playing Puyo Puyo, a falling-block color-matching puzzle game.
+  Colored Puyos fall in pairs. Move and rotate the pair to connect four or more Puyos of
+  the same color horizontally or vertically. Connected groups disappear and score points.
+  Unsupported Puyos fall and can cause further matches. The falling speed increases over time.
+  Keep the stack from reaching the spawn area at the top of the board.
+game_roles:
+  - name: player
+    prompt:
+      role_section: |
+        You control the falling Puyo pair. Connect matching colors and keep the board playable.
+      computer_use_controls_section: |
+        ACTION SPACE (ONLY LEGAL ACTIONS):
+        - ArrowLeft / ArrowRight: move the Puyo pair left or right
+        - Space: rotate the Puyo pair
+        - ArrowDown: quickly drop the Puyo pair
+    computer_use_controls:
+      allowed_keys: [ArrowLeft, ArrowRight, ArrowDown, Space]
+      allow_clicks: false
+      hold_duration: 0.1
+    semantic_controls:
+      - id: wait
+        description: Wait briefly.
+        binding: {action: wait, duration: 0.2}
+      - id: move_left
+        description: Move the pair left.
+        binding: {action: press_key, key: ArrowLeft}
+      - id: move_right
+        description: Move the pair right.
+        binding: {action: press_key, key: ArrowRight}
+      - id: rotate
+        description: Rotate the Puyo pair.
+        binding: {action: press_key, key: Space}
+      - id: quick_drop
+        description: Quickly drop the Puyo pair.
+        binding: {action: press_key, key: ArrowDown}

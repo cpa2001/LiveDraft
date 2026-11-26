@@ -1,0 +1,8 @@
+task_prompt: |
+  Reach at least 200 points without filling the board to the top.
+evaluator_config:
+  objective:
+    reach:
+      game_state.score: 200
+  metrics_fields:
+    - game_state.level

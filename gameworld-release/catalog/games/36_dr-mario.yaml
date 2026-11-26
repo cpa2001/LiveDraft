@@ -1,0 +1,40 @@
+game_rules: |
+  You are playing Dr. Mario, a falling-capsule puzzle game.
+  Eliminate the viruses in the bottle by forming horizontal or vertical lines of four or more
+  capsule halves and viruses of the same color. Capsules have two colored halves.
+  Move and rotate each falling capsule to match the viruses. The game ends if the bottle fills up.
+  Clear all viruses to win the level.
+game_roles:
+  - name: player
+    prompt:
+      role_section: |
+        You control the falling capsule. Match its colors to clear the viruses.
+      computer_use_controls_section: |
+        ACTION SPACE (ONLY LEGAL ACTIONS):
+        - ArrowLeft / ArrowRight: move the capsule left or right
+        - S: rotate the capsule left
+        - F: rotate the capsule right
+        - ArrowDown: accelerate the capsule's drop
+    computer_use_controls:
+      allowed_keys: [ArrowLeft, ArrowRight, ArrowDown, s, f]
+      allow_clicks: false
+      hold_duration: 0.1
+    semantic_controls:
+      - id: wait
+        description: Wait briefly.
+        binding: {action: wait, duration: 0.2}
+      - id: move_left
+        description: Move the capsule left.
+        binding: {action: press_key, key: ArrowLeft}
+      - id: move_right
+        description: Move the capsule right.
+        binding: {action: press_key, key: ArrowRight}
+      - id: rotate_left
+        description: Rotate the capsule left.
+        binding: {action: press_key, key: s}
+      - id: rotate_right
+        description: Rotate the capsule right.
+        binding: {action: press_key, key: f}
+      - id: soft_drop
+        description: Accelerate the capsule's drop.
+        binding: {action: press_key, key: ArrowDown}

@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "runtimes": [
+    {
+      "name": "livedraft",
+      "upstream_commit": "58ad1f3b8973b23943107b51230d594050b42ec3",
+      "patch": "livedraft-vllm.patch",
+      "patch_sha256": "d3532ca0251ce38757789b71981119c25ef062b3fcb861332e0167672c4c282a",
+      "patch_bytes": 95295,
+      "changed_tracked_files": [
+        "tests/kernels/attention/test_flash_attn.py",
+        "tests/test_sampling_params.py",
+        "tests/v1/attention/test_gdn_metadata_builder.py",
+        "tests/v1/core/test_async_scheduler.py",
+        "tests/v1/core/test_prefix_caching.py",
+        "tests/v1/engine/test_logprobs_processor.py",
+        "tests/v1/sample/test_rejection_sampler.py",
+        "tests/v1/worker/test_gpu_model_runner.py",
+        "vllm/config/speculative.py",
+        "vllm/config/vllm.py",
+        "vllm/entrypoints/openai/chat_completion/protocol.py",
+        "vllm/model_executor/models/qwen3_vl.py",
+        "vllm/sampling_params.py",
+        "vllm/v1/attention/backends/gdn_attn.py",
+        "vllm/v1/attention/ops/vit_attn_wrappers.py",
+        "vllm/v1/core/kv_cache_manager.py",
+        "vllm/v1/core/sched/async_scheduler.py",
+        "vllm/v1/core/sched/scheduler.py",
+        "vllm/v1/engine/input_processor.py",
+        "vllm/v1/engine/logprobs.py",
+        "vllm/v1/outputs.py",
+        "vllm/v1/request.py",
+        "vllm/v1/sample/ops/bad_words.py",
+        "vllm/v1/worker/gpu_model_runner.py"
+      ],
+      "caveat": "Tracked diff only; rebuild extensions on the receiving server. Unified LiveDraft temporal patch covering Qwen3-VL, InternVL3, LiveStar-8B, and Qwen3.5; all Qwen3.5/GDN paths are gated on Qwen3.5/hybrid model types."
+    },
+    {
+      "name": "native",
+      "upstream_commit": "58ad1f3b8973b23943107b51230d594050b42ec3",
+      "patch": null,
+      "patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "patch_bytes": 0,
+      "changed_tracked_files": [],
+      "caveat": "Clean unmodified upstream vLLM with plugins disabled (VLLM_PLUGINS=); rebuild extensions on the receiving server."
+    }
+  ],
+  "native": "Clean upstream with plugins disabled; disabling speculation on patched runtime is not Native."
+}

@@ -1,0 +1,9 @@
+task_prompt: |
+  Score at least 200 points while keeping the well playable.
+evaluator_config:
+  objective:
+    reach:
+      game_state.score: 200
+  metrics_fields:
+    - game_state.level
+    - metrics.jewels

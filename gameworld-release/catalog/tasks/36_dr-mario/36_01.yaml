@@ -1,0 +1,9 @@
+task_prompt: |
+  Clear level 0 by eliminating all four viruses in the bottle.
+evaluator_config:
+  objective:
+    reach:
+      metrics.viruses_cleared: 4
+  metrics_fields:
+    - game_state.score
+    - metrics.viruses_remaining

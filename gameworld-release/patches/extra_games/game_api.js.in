@@ -1,0 +1,90 @@
+/* Benchmark lifecycle and evaluator-only state. No game strategy or policy. */
+(() => {
+  "use strict";
+  const gameId = "__GAME_ID__";
+  let initialized = false;
+  let episodeStart = Date.now();
+  let initialViruses = 0;
+
+  function initialize() {
+    if (initialized) return true;
+    if (gameId === "36_dr-mario") {
+      // Upstream listens for sprite load after DOMContentLoaded; cached images
+      // can already be loaded. Complete the same startup callback if needed.
+      const sprite = document.getElementById("spritesheet");
+      if (!window.__gameworldReady && sprite && sprite.complete && sprite.naturalWidth) {
+        sprite.dispatchEvent(new Event("load"));
+      }
+      if (!window.__gameworldReady) return false;
+      document.getElementById("start-button").click();
+      initialViruses = window.__gameworldGame.viruses.length;
+    } else if (gameId === "35_columns") {
+      if (!window.__gameworldGame) return false;
+      window.__gameworldGame.play();
+    } else {
+      if (!window.__gameworldView) return false;
+      document.dispatchEvent(new KeyboardEvent("keydown", {
+        key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true
+      }));
+    }
+    episodeStart = Date.now();
+    initialized = true;
+    return true;
+  }
+
+  function getState() {
+    const game = window.__gameworldGame;
+    let status = initialized ? "playing" : "loading";
+    let score = 0, level = 1, won = false, lost = false, progress = null;
+    const metrics = {};
+    if (initialized) {
+      if (gameId === "35_columns") {
+        score = game.score;
+        level = game.level;
+        lost = game.stopped;
+        if (game.paused) status = "paused";
+        metrics.jewels = game.jewels;
+      } else if (gameId === "36_dr-mario") {
+        score = game.score;
+        level = game.level;
+        won = !document.getElementById("won-game").classList.contains("hidden");
+        lost = !document.getElementById("lost-game").classList.contains("hidden");
+        metrics.viruses_remaining = game.viruses.length;
+        metrics.viruses_cleared = initialViruses - game.viruses.length;
+        progress = metrics.viruses_cleared / initialViruses;
+      } else {
+        score = game.board.score;
+        lost = game.over;
+        if (game.paused) status = "paused";
+      }
+    }
+    if (won || lost) status = "terminal";
+    return {
+      schemaVersion: "1.0", gameId,
+      seed: typeof window.__getRandomSeed === "function" ? window.__getRandomSeed() : null,
+      timestampMs: Date.now(), gameTimeMs: Date.now() - episodeStart,
+      status, is_actionable: status === "playing",
+      terminal: {isTerminal: won || lost, outcome: won ? "success" : lost ? "fail" : null,
+                 reason: won ? "level_cleared" : lost ? "game_over" : null},
+      game_state: {score, level, completion_progress: progress},
+      metrics: {...metrics, primary_score: score, score},
+      debug: {initialized, paused: status === "paused"}
+    };
+  }
+
+  window.gameAPI = {
+    capabilities: {supports_seed: true, supports_inplace_reset: false,
+      supports_reload_reset: true, supports_pause_detection: true, provides_actionable_flag: true},
+    init: initialize,
+    getState,
+    reset: () => {
+      window.location.reload();
+      return {ok: true, method: "reload"};
+    }
+  };
+  window.addEventListener("load", () => {
+    if (!initialize()) {
+      const timer = setInterval(() => { if (initialize()) clearInterval(timer); }, 20);
+    }
+  });
+})();

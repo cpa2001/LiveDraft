@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "livestar-vllm-service"
+version = "1.0.0"
+description = "LiveStar endpoint plugin for official vllm serve"
+requires-python = ">=3.10"
+
+[project.entry-points."vllm.endpoint_plugins"]
+livestar_api = "livestar_vllm_service.plugin:LiveStarEndpointPlugin"
+
+[tool.setuptools.packages.find]
+include = ["livestar_vllm_service*"]

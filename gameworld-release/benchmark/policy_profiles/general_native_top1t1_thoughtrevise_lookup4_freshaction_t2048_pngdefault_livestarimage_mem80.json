@@ -1,0 +1,48 @@
+{
+  "name": "General-NativeLoop-Top1T1-ThoughtRevise-Lookup4-FreshAction-T2048-DefaultPNG-LiveStarImage-Mem80",
+  "id": "general_native_top1t1_thoughtrevise_lookup4_freshaction_t2048_pngdefault_livestarimage_mem80",
+  "parameters": {
+    "harness": "livestar-top1-revise",
+    "gate_theta": 1.0,
+    "actor_max_tokens": 2048,
+    "png_encoding": "default",
+    "max_evidence_age_sec": 3.0,
+    "allow_speculative_runtime": true
+  },
+  "speculative_decoding": {
+    "method": "temporal_gpu",
+    "num_speculative_tokens": 4,
+    "temporal_lookup": [
+      2,
+      4
+    ]
+  },
+  "agent_type": "general",
+  "gate_k": 1,
+  "thinking_enabled": false,
+  "loop": "capture after each complete native action; game runs during inference",
+  "revision": "retain thought prefix only; generate the entire action on every turn",
+  "whole_response_reuse": false,
+  "action_replay": false,
+  "stream_action": false,
+  "output_contract": "registered model's native General prompt, parser and history",
+  "memory_rounds": 2,
+  "temperature": 0.0,
+  "repetition_penalty": 1.0,
+  "max_model_len": 16384,
+  "image_pixels": [
+    65536,
+    262144
+  ],
+  "gpu_memory_utilization": 0.8,
+  "server_expectations": {
+    "gpu_memory_utilization": 0.8,
+    "mm_processor_kwargs": {
+      "size": {
+        "shortest_edge": 65536,
+        "longest_edge": 262144
+      }
+    }
+  },
+  "image_processing": "Use LiveStar Qwen backend defaults: MIN_PIXELS=65536 and DEFAULT_MAX_PIXELS=262144 on both client and server."
+}

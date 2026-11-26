@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "kind": "native_baseline",
+  "model_id": "qwen3-vl-8b-instruct",
+  "runtime": "upstream",
+  "max_steps": 400,
+  "max_tokens": 2048,
+  "memory_rounds": 2,
+  "thinking": false,
+  "seed": 7,
+  "wall_deadline": null,
+  "source": "integrations/native"
+}

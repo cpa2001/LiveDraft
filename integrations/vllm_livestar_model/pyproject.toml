@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "livestar-vllm-model"
+version = "1.0.0"
+description = "LiveStar-8B (InternVL + ToMe-16) model class for official vllm serve"
+requires-python = ">=3.10"
+
+# A general plugin, enabled per service with VLLM_PLUGINS=livestar_model. Kept out of
+# livestar-vllm-service so installing it from a worktree does not move the endpoint
+# plugin every running service imports.
+[project.entry-points."vllm.general_plugins"]
+livestar_model = "livestar_vllm_model:register"
+
+[tool.setuptools.packages.find]
+include = ["livestar_vllm_model*"]

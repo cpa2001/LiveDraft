@@ -1,0 +1,7 @@
+# Verified false positives from generic-api-key heuristic (model names, public SHA256, config key, docstring import)
+evaluate/vllm_eval/wm_sweep.py:generic-api-key:398
+gameworld-release/benchmark/scripts/test_native_recent_stm1.py:generic-api-key:35
+gameworld-release/benchmark/scripts/test_qwen3vl_aligned.py:generic-api-key:10
+gameworld-release/benchmark/scripts/test_qwen3vl_completed_history.py:generic-api-key:22
+gameworld-release/patches/extra_games/manifest.json:generic-api-key:4
+inference/modeling_livestar_llm.py:generic-api-key:1713

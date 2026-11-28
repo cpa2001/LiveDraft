@@ -38,6 +38,12 @@ LiveStarPro's long-term memory is **off** on vLLM: the RecursiveEventTree, retri
 
 ### 1.1 Per-frame loop
 
+> **Note:** The flowchart and Algorithm 1 below show the base append-only loop
+> (`--history-session inference`, with optional offline Revise fold). In the
+> default online `public-clip` mode, lines 9–12 instead perform agreement-gated
+> in-place revision in both $\mathcal{Y}_t$ and $\mathcal{H}_t$ (see §6 and
+> [METHOD.md](METHOD.md)).
+
 ```mermaid
 flowchart TD
     A["Frame t arrives<br/>causal manifest, 1 FPS"] --> B{"t = 0 ?"}
@@ -145,7 +151,7 @@ Each GPU runs one official `vllm serve` process with `--max-num-seqs 1`. The end
 - The client checks that the server's expanded prompt IDs equal its own.
 - A score request whose caption rows were hidden by a prefix-cache hit is re-sent with `skip_reading_prefix_cache` (`inference/backends/qwen3vl_vllm.py`).
 
-**Cache clears.** The prefix cache is cleared before every video. The multimodal cache is also cleared at run boundaries (`serving.py`). Services stay loaded between runs.
+**Cache clears.** The prefix cache is cleared before every video. The multimodal cache is also cleared at run boundaries (`integrations/vllm_livestar/livestar_vllm_service/serving.py`). Services stay loaded between runs.
 
 ### 2.3 LiveStar-8B on vLLM
 
@@ -346,7 +352,8 @@ tokens. K and n are serving parameters, not quality guarantees.
 
 ### 6.1 Evidence
 
-Every fire after the first, in a prefix-mode temporal run (`--vllm-spec-decode temporal`), has a ratio:
+Every fire after the first, in a temporal run (`--vllm-spec-decode temporal`,
+in either lookup or prefix mode), has a ratio:
 
   ρ_i = LCP(prev_i, new_i) / |prev_i|
 
@@ -397,7 +404,7 @@ A folded line has two times. The scorers read one of three timings:
 | θ grid | §3.5 | §3.5 | §3.5 |
 | caption instruction | one-sentence (§4) | one-sentence | native |
 | tokens per frame | 252 | 256 | 16 (ToMe) |
-| `--l-max` (STM budget) | 2520 (driver default) | 2520 (driver default) | 160 (required; 2520 exceeds the 32-image limit) |
+| `--l-max` (STM budget) | 2520 (driver default) | 2520 (driver default; 2560 for 10 full frames) | 160 (required; 2520 exceeds the 32-image limit) |
 | caption decoding | greedy, 64 tokens, repetition penalty 1.05 | same | same |
 | speculative decoding | lookup, K = 4, n = 1–4 | lookup / prefix | lookup / prefix |
 | revision | online `public-clip` (default, γ = 0.1) or offline fold | same | same |

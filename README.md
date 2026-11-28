@@ -136,7 +136,8 @@ cd LiveDraft
 
 # Client: streaming loop, evaluators, and CPU tests (Python >= 3.10)
 python -m venv .venv-livedraft && source .venv-livedraft/bin/activate
-pip install -e ".[dev]"
+pip install -r requirements/dev.txt
+pip install --no-deps -e .
 ```
 
 ```bash

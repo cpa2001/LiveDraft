@@ -18,7 +18,10 @@ python -m pip install -r requirements/dev.txt
 ```
 
 This installs the streaming client, evaluators, result-summary tools, and CPU
-test suite (`livedraft-vllm` and `livedraft-livesports`). Model weights,
+test suite (`livedraft-vllm` and `livedraft-livesports`). Preparing causal
+video frames and auditing benchmark media (`prepare_qwen3vl_arrivals`,
+`prepare_livesports_cc`, and `evaluate.livingscreen.prepare_data`) also requires
+`ffprobe` (from `ffmpeg`) on `PATH`. Model weights,
 datasets, and game assets are supplied locally at runtime via CLI flags or
 environment variables (`LIVEDRAFT_MODEL_PATH`, `VLLM_BASE_URL`,
 `LIVESTAR_OMNISTAR`, `LIVESTAR_RESULTS`, `LIVESTAR_EVAL_ARTIFACTS`,

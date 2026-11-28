@@ -6,7 +6,8 @@ for **OmniStar-RNG**, **LiveSports-3K-CC**, **LivingScreen**, and **GameWorld**.
 
 For background on the online algorithm, method options, and vLLM prompt-scoring
 protocol, see [method overview](METHOD.md), [online public-clip](METHOD.md#5-online-revision-modes-and-ablation-flags),
-and [vLLM streaming](STREAMING_CLIENT.md).
+and [vLLM streaming](STREAMING_CLIENT.md). Before running GPU benchmarks,
+download model weights and datasets as described in [DATA.md](DATA.md).
 
 ---
 
@@ -65,6 +66,11 @@ and render the shipped result tables and OmniStar curves.
 ---
 
 ### 1.2 Single-GPU first streaming run (`Qwen3-VL-8B-Instruct`)
+
+> **Prerequisites:** Download `Qwen3-VL-8B-Instruct` to `/LOCAL_DISK/models/`
+> (see [DATA.md — Model Weights](DATA.md#model-weights)) and `OmniStar-RNG` to
+> `/LOCAL_DISK/datasets/omnistar` with a small `/LOCAL_DISK/ids_small.txt` (see
+> [DATA.md — OmniStar-RNG](DATA.md#omnistar-rng)).
 
 1. **Prepare and build the unified patched vLLM runtime in a dedicated environment:**
 
@@ -156,7 +162,8 @@ clients, and GameWorld workspaces in separate environments and processes:
 ### 2.2 Pinned external upstream sources
 
 Third-party upstream repositories are not bundled; fetch and prepare them from
-their pinned commits (see [INSTALL.md](INSTALL.md)):
+their pinned commits (see [INSTALL.md](INSTALL.md) and
+[DATA.md — Workspace & Downloads](DATA.md#recommended-workspace-layout)):
 
 | Upstream | Pinned source / commit | Preparation command |
 | --- | --- | --- |
@@ -168,7 +175,10 @@ their pinned commits (see [INSTALL.md](INSTALL.md)):
 
 ### 2.3 Shared paths and cache isolation
 
-Set explicit paths and credentials locally before running full benchmarks:
+Set explicit paths and credentials locally before running full benchmarks (see
+[DATA.md — Environment Variables & Credentials](DATA.md#environment-variables-and-credentials)
+and [DATA.md — Model Weights](DATA.md#model-weights) for the full
+`/LOCAL_DISK` layout and `judge.env` setup):
 
 ```bash
 export LIVESTAR_OMNISTAR=/LOCAL_DISK/datasets/omnistar
@@ -187,6 +197,11 @@ curl -X POST http://127.0.0.1:8012/v1/livestar/cache/clear
 ---
 
 ## 3. OmniStar-RNG (Main Benchmark)
+
+> **Data & weights:** Download `OmniStar-RNG`, generate `video_ids.txt` (and
+> optional `video_frames/` for HF `LiveStarPro`) following
+> [DATA.md — OmniStar-RNG](DATA.md#omnistar-rng), and download the target
+> backbone weights following [DATA.md — Model Weights](DATA.md#model-weights).
 
 Supported backbones on the shared runtime: `Qwen3-VL-8B-Instruct`, `InternVL3-9B`,
 `LiveStar-8B`, and `Qwen3.5-9B`. Baselines are `LiveStarPro` (official HF runtime)
@@ -287,6 +302,11 @@ and `vLLM` (same patched runtime with `TEMPORAL_K=0`).
 
 ## 4. LiveSports-3K-CC
 
+> **Data & weights:** Download `stdKonjac/LiveSports-3K`, extract `GPT-4o.jsonl`
+> from pinned `showlab/livecc`, and verify hashes (`--check-only`) following
+> [DATA.md — LiveSports-3K](DATA.md#livesports-3k); download backbone weights
+> following [DATA.md — Model Weights](DATA.md#model-weights).
+
 1. **Prepare events and frozen arrival frames:**
 
    ```bash
@@ -311,7 +331,7 @@ and `vLLM` (same patched runtime with `TEMPORAL_K=0`).
      --model-path /LOCAL_DISK/models/Qwen3-VL-8B-Instruct \
      --events /LOCAL_DISK/inputs/livesports_cc/events.jsonl \
      --frame-manifest /LOCAL_DISK/inputs/livesports_cc/frame_manifest.jsonl \
-     --event-ids /LOCAL_DISK/inputs/livesports_cc/event_ids.txt \
+     --event-ids /LOCAL_DISK/inputs/livesports_cc/subsets/full1702.txt \
      --task-prompt-file evaluate/prompts/qwen3vl_1s_syntax_detail.txt \
      --gate-theta <calibrated_theta> \
      --vllm-base-url http://127.0.0.1:8012 \
@@ -326,7 +346,7 @@ and `vLLM` (same patched runtime with `TEMPORAL_K=0`).
    ```bash
    python -m evaluate.livesports_cc.merge_livesports_cc \
      --events /LOCAL_DISK/inputs/livesports_cc/events.jsonl \
-     --event-ids /LOCAL_DISK/inputs/livesports_cc/event_ids.txt \
+     --event-ids /LOCAL_DISK/inputs/livesports_cc/subsets/full1702.txt \
      --run-dir "$LIVESTAR_RESULTS/livesports_cc/qwen3vl8b_livedraft"
 
    python -m evaluate.livesports_cc.validate_livesports_cc \
@@ -348,6 +368,11 @@ and `vLLM` (same patched runtime with `TEMPORAL_K=0`).
 ---
 
 ## 5. LivingScreen (GUI Agent)
+
+> **Data & weights:** Clone LivingScreen (`8c036d93373cddd7bcc689c1a7d66899944aa338`)
+> and place `FakeSV`, `LiveBot`, and `Video-SafetyBench` under `static/data/`
+> following [DATA.md — LivingScreen](DATA.md#livingscreen); download backbone
+> weights following [DATA.md — Model Weights](DATA.md#model-weights).
 
 Requires a local checkout of pinned LivingScreen (`8c036d93373cddd7bcc689c1a7d66899944aa338`)
 and a browser binary (`--browser-executable`).
@@ -402,12 +427,14 @@ and a browser binary (`--browser-executable`).
 
 ## 6. GameWorld (Real-Time Game Agent, 33 Games / 153 Tasks)
 
-> **Architecture rules:** GameWorld never applies commentary `public-clip`
+> **Architecture & data rules:** GameWorld never applies commentary `public-clip`
 > caption-overwrite rules. Assemble and install Ours (`--mode ours`) and Native
 > (`--mode native`) in separate directories, virtual environments, and vLLM
 > servers. Keep `recent2` (`native_recent`) and `recent1+STM1` (`native_recent_stm1`)
-> as separate profiles. See [gameworld-release/README.md](../gameworld-release/README.md)
-> and [gameworld-release/patches/README.md](../gameworld-release/patches/README.md).
+> as separate profiles. See [DATA.md — GameWorld](DATA.md#gameworld),
+> [DATA.md — Model Weights](DATA.md#model-weights),
+> [gameworld-release/README.md](../gameworld-release/README.md), and
+> [gameworld-release/patches/README.md](../gameworld-release/patches/README.md).
 
 1. **Assemble separate Ours and Native workspaces** from upstream branch
    `fine-control-400-steps-202608` at commit `d550661ee1eface31a023181d79d03f070a68084`
@@ -500,4 +527,6 @@ and a browser binary (`--browser-executable`).
 6. **Compute paired 153-task and common-success timing summaries:**
 
    Aggregate saved per-task records from Ours and Native runs with
-   `tools/result_summary.py` inside the GameWorld workspace (`python -m tools.result_summary --help`).
+   `gameworld-release/tools/result_summary.py` (run
+   `python -m tools.result_summary --help` inside `gameworld-release/` or a
+   prepared GameWorld workspace).

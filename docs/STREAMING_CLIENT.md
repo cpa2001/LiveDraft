@@ -55,7 +55,7 @@ LiveStar-8B/InternLM2 using model runner V1 (selected by the temporal
 launcher). V2, external KV
 transfer, fast KV-sharing prefill, prompt embeddings, logits-only output
 and streaming chat responses do not support this range interface. These
-combinations are rejected explicitly. Qwen3.5 is outside the shared scope.
+combinations are rejected explicitly.
 
 The runtime patch and endpoint/client changes must be deployed together.
 Validate against full fresh scores before drawing performance conclusions;
@@ -78,6 +78,7 @@ Supported backends for the shared runtime:
 |---|---|
 | `qwen3vl` | Qwen3-VL-8B-Instruct |
 | `internvl3` | InternVL3-9B |
+| `qwen35` | Qwen3.5-9B (see [§Qwen3.5](#qwen35)) |
 | `livestar_vllm` | LiveStar-8B, through `integrations/vllm_livestar_model` |
 
 Runtime and regression constraints are in the
@@ -154,7 +155,7 @@ greedy-verification sampler and hybrid-prefill cudagraph guards;
 the plugin accepts `qwen3_5`, `qwen3_5_moe`, `qwen3_5_text` and
 `qwen3_5_moe_text`. Serve it like any other temporal model, with
 `--max-num-seqs 1` and GDN-friendly cache settings (`--block-size 1024
---mamba-block-size 1024` for the 9B). Gameworld serves `qwen3.5-35b-a3b`
+--mamba-block-size 1024` for the 9B). GameWorld serves `qwen3.5-35b-a3b`
 (`qwen3_5_moe`) in lookup mode.
 
 ### LiveStar-8B
@@ -174,10 +175,14 @@ LiveStar-8B is InternVideo2.5 (InternViT-300M + InternLM2.5-7B), fine-tuned with
 - `tokenizer.model`: the NUL piece 354, which new sentencepiece rejects, is renamed; every id keeps its number.
 - The EOS declarations: unified on `<|im_end|>`, as LiveStar's `chat()` stops.
 
-1. Build the model directory once, with the weights present in `inference/` and the plugin installed (§1):
+1. Prepare the HF directory `/LOCAL_DISK/models/LiveStar-8B-hf` first (see
+   [DATA.md — Model Weights](DATA.md#model-weights)), then build the vLLM-ready
+   model directory once with the plugin installed (§1):
 
    ```bash
-   python -m livestar_vllm_model.checkpoint --src inference --out <livestar-8b-vllm>
+   python -m livestar_vllm_model.checkpoint \
+     --src /LOCAL_DISK/models/LiveStar-8B-hf \
+     --out /LOCAL_DISK/models/LiveStar-8B-vllm
    ```
 
 2. Serve with the model plugin enabled. The launcher appends the endpoint plugin `livestar_api` itself. One image tile per frame, no thumbnail:

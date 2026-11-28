@@ -4,6 +4,7 @@
 #   python -m pip install --no-deps -e .
 numpy
 pillow
+opencv-python
 requests>=2.31
 torch>=2.5
 torchvision

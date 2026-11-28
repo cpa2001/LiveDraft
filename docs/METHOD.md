@@ -152,9 +152,10 @@ $$
   `inference/public_history_memory.py`). Otherwise **Commit** finalizes $y$
   and appends $y'$ as a new live draft.
 - **Short-term memory compression (`inference/tshm.py`):**
-  Retained frames and captions are bounded by `--l-max` (default 10 frames'
-  worth of visual tokens: 2520 for Qwen3-VL / Qwen3.5, 2560 for InternVL3, 160
-  for ToMe-merged LiveStar-8B). When over budget, oldest clips prune frames
+  Retained frames and captions are bounded by `--l-max` (driver default 2520 —
+  10 frames at 252 tokens/frame for Qwen3-VL / Qwen3.5, or pass `--l-max 2560`
+  for 10 full 256-token InternVL3 frames; `--l-max 160` is required for
+  ToMe-merged LiveStar-8B). When over budget, oldest clips prune frames
   above median perplexity (keeping at least one frame per clip) and then evict
   oldest closed clips; the active clip is never evicted as a whole.
 - **Optional offline fold (`inference/revise.py`, `evaluate/vllm_eval/derive_revise.py`):**

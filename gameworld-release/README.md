@@ -1,7 +1,7 @@
 # GameWorld release
 
-GameWorld is the real-time game-agent application included in the LiveDraft
-research package. The release keeps the Ours harness, the Native baseline and
+[GameWorld](https://github.com/gameworld-project/gameworld) is the real-time game-agent benchmark.
+The release keeps the Ours harness, the Native baseline and
 the task catalog separated without vendoring third-party upstream source trees.
 
 The shipped application summary is in
@@ -102,7 +102,7 @@ Run the package tests from a client environment with the LiveDraft inference
 modules on the import path:
 
 ```sh
-PYTHONPATH=.:..:../inference:benchmark/scripts \
+PYTHONPATH=.:..:../inference:../integrations/vllm_livestar:benchmark/scripts \
   python -m pytest -q tests
 ```
 

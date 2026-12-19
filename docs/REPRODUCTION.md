@@ -9,6 +9,8 @@ protocol, see [method overview](METHOD.md), [online public-clip](METHOD.md#5-onl
 and [vLLM streaming](STREAMING_CLIENT.md). Before running GPU benchmarks,
 download model weights and datasets as described in [DATA.md](DATA.md).
 
+It is recommended to use an agent to finish the deployment process.
+
 ---
 
 ## 1. Quick Start
@@ -52,8 +54,11 @@ and render the shipped result tables and OmniStar curves.
    python -m pytest -q tests
    ```
 
-4. **Rebuild the shipped summary tables and optional OmniStar SVG plots:**
+4. [Optional] Rebuild the shipped summary tables and optional OmniStar SVG plots:
 
+   You can rebuild the result with provided data, though this is not necessary
+   for deployment.
+   
    ```bash
    python -m reproduction.rebuild_results --benchmark all
    python -m reproduction.rebuild_results --benchmark omnistar \

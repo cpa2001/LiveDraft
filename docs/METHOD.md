@@ -58,21 +58,20 @@ $\gamma > 1$, $K = 0$.
 ---
 
 ## 2. Token-Level Verification
-
-Let $s_i(t) = -\log p_\theta(y_i \mid X_t, y_{<i})$ denote the surprisal of
+Let $s_i(t) = -\log p_\theta(y_i \mid X_t, y_{<\,i})$ denote the surprisal of
 token $y_i$ under context $X_t$. When $y$ is generated at step $t_0$, LiveDraft
 records its reference surprisal via a self-check scoring pass under the same
 positional layout:
 
 $$
-s_i^0 = s_i(t_0) = -\log p_\theta(y_i \mid X_{t_0}, y_{<i}).
+s_i^0 = s_i(t_0) = -\log p_\theta(y_i \mid X_{t_0}, y_{<\,i}).
 $$
 
 At each subsequent step $t > t_0$, one parallel forward pass computes the
 per-token surprisal increase (log-likelihood ratio):
 
 $$
-r_i(t) = s_i(t) - s_i^0 = \log \frac{p_\theta(y_i \mid X_{t_0}, y_{<i})}{p_\theta(y_i \mid X_t, y_{<i})}.
+r_i(t) = s_i(t) - s_i^0 = \log \frac{p_\theta(y_i \mid X_{t_0}, y_{<\,i})}{p_\theta(y_i \mid X_t, y_{<\,i})}.
 $$
 
 Special tokens (such as chat-template delimiters and end-of-turn markers) are

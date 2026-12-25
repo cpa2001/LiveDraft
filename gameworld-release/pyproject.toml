@@ -42,7 +42,7 @@ namespaces = false
 "agents" = ["templates/*.j2"]
 "env" = ["browser_scripts/*.js"]
 "catalog" = ["tasks/**/*.yaml", "games/**/*.yaml"]
-"benchmark" = ["profiles/*.json", "policy_profiles/*.json", "config/*.json"]
+"benchmark" = ["profiles/*.json"]
 
 [tool.black]
 line-length = 80

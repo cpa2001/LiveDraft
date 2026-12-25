@@ -1,7 +1,7 @@
 """Evaluation package.
 
 Run entry points from the repository root:  python -m evaluate.<package>.<module>
-(or from anywhere with PYTHONPATH=<repo>). Layout and what was removed: evaluate/README.md.
+(or from anywhere with PYTHONPATH=<repo>). Layout: evaluate/README.md.
 """
 import sys
 from pathlib import Path

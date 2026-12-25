@@ -17,7 +17,6 @@
     "output_tokens": 2048,
     "gate_stall_seconds": 180,
     "progress_stall_seconds": 180,
-    "seed": 7,
     "thinking": false
   }
 }

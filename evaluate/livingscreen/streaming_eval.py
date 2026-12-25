@@ -90,7 +90,7 @@ def main(harness=False):
     ap.add_argument('--observer-base-url', nargs='+')
     ap.add_argument('--model-path', type=Path)
     ap.add_argument('--wait-timeout-policy', choices=('original', 'duration-plus-30'), default='duration-plus-30')
-    ap.add_argument('--seed', type=int, choices=(0,), default=0)
+    ap.add_argument('--seed', type=int)
     ap.add_argument('--task-ids', nargs='+')
     ap.add_argument('--browser-executable', type=Path, required=True)
     ap.add_argument('--lucide-script', type=Path, required=True)
@@ -216,7 +216,7 @@ def main(harness=False):
             raise ValueError('Task source changed since data audit: ' + name)
     protocol = dict(method=args.method, model=args.model, base_url=args.base_url, checkpoint=str(model_path),
                     browser_startup=startup.protocol(),
-                    exhaustive_audit='skipped_user_request' if args.skip_audit else 'enabled',
+                    exhaustive_audit='skipped' if args.skip_audit else 'enabled',
                     model_context_limit=context_limit, tool_dialect='internlm' if internlm else 'hermes',
                     observer_base_url=args.observer_base_url,
                     observer_policy=(None if args.method == 'native' or direct_actor else dict(
@@ -303,7 +303,7 @@ def main(harness=False):
             gate_k=1, gate_reference='candidate birth; fixed native tool-name/argument token NLL',
             observation='one growing official frames tool observation; no state prompt or confirmation actor',
             state='watch candidates stay private; one validated action commit; fresh native decode at capture cap',
-            calibration=('user-selected fixed theta=2.0; '
+            calibration=('fixed theta=2.0; '
                          'not calibrated for GUI action tokens' if args.action_theta == DEFAULT_ACTION_THETA else
                          'explicit theta override; not calibrated for GUI action tokens'))
         protocol['streaming_policy'].update(
@@ -646,7 +646,7 @@ def main(harness=False):
                                             for name, value in protocol.get('model_template_sha256', {}).items()),
                errors=report['task_macro']['errors'], finished_unix=time.time()))
     if args.skip_audit:
-        write_json(out / 'audit_status.json', dict(status='skipped_user_request', passed=None))
+        write_json(out / 'audit_status.json', dict(status='skipped', passed=None))
     else:
         from .streaming_audit import audit_run
         audited = audit_run(out)

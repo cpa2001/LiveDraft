@@ -63,12 +63,10 @@ class RunningScale:
     """Welford mean / sd of the gate statistic within ONE video.
 
     Cumulative rather than a decaying window on purpose: the defect it exists to
-    remove is BETWEEN-video dispersion (measured: the gate's fires-per-second
-    varies across videos with cv 0.64-1.24 where the GT's events-per-second
-    varies with cv 0.41), not within-video drift. Every scored frame is folded
-    in, firing frames included -- excluding them would make the estimate a
-    function of the gate's own output and let a burst of fires drag the mean
-    down and cause more firing.
+    remove is BETWEEN-video dispersion, not within-video drift. Every scored
+    frame is folded in, firing frames included -- excluding them would make the
+    estimate a function of the gate's own output and let a burst of fires drag
+    the mean down and cause more firing.
     """
 
     __slots__ = ("n", "_mean", "_m2")
@@ -147,8 +145,7 @@ class StreamingGate:
         backbone and prompt, measured once off a --dump-rise trace, so `z` is the
         only number that moves with the operating point and `theta` drops out of
         the run. With the theta form, theta survives as the target for a video's
-        first frames -- 4.4% of decisions but 9.6% of fires at prior_n = 0 --
-        which is a second knob in all but name.
+        first frames.
         """
         cfg = self.config
         if cfg.norm_z is None:

@@ -1,9 +1,4 @@
-"""Timing facilities shared by the active OmniStar evaluation drivers.
-
-The classes are kept byte-for-byte equivalent to their original base-harness
-implementation so moving ownership does not move CUDA synchronization boundaries,
-stage definitions, aggregation formulas, filenames, or output keys.
-"""
+"""Timing helpers shared by the OmniStar evaluation drivers."""
 
 import json
 import os
@@ -16,46 +11,16 @@ from evaluate.common.eval_io import _retry, append_jsonl
 
 
 class SpeedMeter:
-    """Throughput, in the definitions this repo has to report side by side.
+    """Throughput of one run.
 
-    Always on, and it never calls torch.cuda.synchronize(). That is safe here
-    because every frame ends in a model.chat() whose return value -- a string
-    or a float -- is read back to the host, which synchronises the stream
-    implicitly, so a frame's clock closes after its GPU work has actually
-    landed. Costing two perf_counter() calls per frame is what lets this stay
-    on for the quality arms, which FrameTimer deliberately cannot.
+    It never calls torch.cuda.synchronize(): every frame ends by reading a
+    result back to the host, which already waits for the GPU work.
 
-    Three aggregations, because the papers and this branch do not use the same
-    one and the differences between them are the point:
+      fps_paper        mean over videos of (frames / that video's loop seconds)
+      fps_pooled       total frames / total loop seconds
+      fps_sustainable  total frames / total per-frame seconds
 
-      fps_paper        mean over videos of (frames / that video's loop seconds):
-                       an unweighted mean of ratios. This is what
-                       inference/streaming_infer.py:256 produces per video and
-                       what collect_rng_report.py:104 then averages, so it is
-                       the figure comparable to the papers' FPS column. It
-                       weights a video that took 2.5 s the same as one that took
-                       16.5 s, so videos that finish cheaply are over-
-                       represented relative to their share of the work; measured
-                       on ten videos that puts it 7.5% above the frame-weighted
-                       figure. What makes a video cheap is mostly how often it
-                       speaks, not how long it is -- per-video FPS correlates
-                       -0.65 with the decode rate and only +0.38 with the frame
-                       count -- so this is not a short-video effect and must not
-                       be explained as one.
-
-      fps_pooled       total frames / total loop seconds. Frame-weighted, so a
-                       long video counts for what it actually costs.
-
-      fps_sustainable  total frames / total per-frame seconds, i.e. 1/mean of
-                       the per-frame latency pooled over every frame. This is
-                       analyze_latency.py's definition and the one that decides
-                       whether a backlog drains. It differs from fps_pooled only
-                       by the host work between frames that no per-frame
-                       interval covers -- under --timing that gap also holds the
-                       explicit syncs, so the two have to be read together.
-
-    Frame loading (disk decode, resize, normalize) is timed separately and
-    excluded from all three FPS metrics.
+    Frame loading is timed separately and excluded from all three.
     """
 
     def __init__(self, out_dir, timing_on):

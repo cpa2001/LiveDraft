@@ -1,7 +1,6 @@
-"""Direct-action stream invariants, using the actual frozen LiveStar STM runtime."""
+"""Direct-action stream invariants, using the actual LiveStar STM runtime."""
 import asyncio
 import json
-import os
 from pathlib import Path
 import sys
 import tempfile
@@ -11,9 +10,6 @@ from unittest.mock import AsyncMock, Mock, patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-SNAPSHOT = Path(os.environ.get("LIVESTAR_ROOT", ROOT.parent /
-    "gameworld-harness-rt-official/results/harness_rt_parallel_preparation/livestar_snapshot"))
-sys.path.insert(0, str(SNAPSHOT))
 
 from catalog import build_runtime_config
 from run_harness_rt import parser
@@ -34,7 +30,7 @@ class StreamActionTests(unittest.IsolatedAsyncioTestCase):
     def supervisor(self, out):
         cfg = build_runtime_config("08_core-ball+08_01+qwen3-vl-8b-instruct")
         args = parser().parse_args(["--config", "08_core-ball+08_01+qwen3-vl-8b-instruct",
-            "--harness", "livestar-stream-action", "--seed", "7", "--out-dir", out])
+            "--harness", "livestar-stream-action", "--seed", "0", "--out-dir", out])
         return RealtimeSupervisor(cfg, args, observer_args=SimpleNamespace())
 
     def test_one_generation_per_frame_persistent_bounded_stm_no_scores(self):

@@ -13,7 +13,7 @@ from types import SimpleNamespace
 
 from .action_model import candidate_message
 from .native_model import archive_media, write_json
-from .sampling import sampling_matches, thinking_matches, audit_messages, response_thinking_matches
+from .sampling import nonthinking_messages, response_thinking_matches, sampling_matches, thinking_matches
 from .state_policy import (STATE_PROMPTS, STATE_PREFIX, state_messages, observation_metadata,
                            prefix_draft, state_fields, native_stream_messages)
 from .visual_memory import VisualMemoryPolicy, project_images, watch_scores
@@ -132,7 +132,7 @@ def audit_run(root, output=None):
                 expected = agent._filter_messages()
             if watch_media:
                 expected = render_watch_media(expected)
-            check(outer['request']['messages']==audit_messages(protocol, expected),tid,'official history filter mismatch')
+            check(outer['request']['messages']==nonthinking_messages(expected),tid,'official history filter mismatch')
             check(outer['committed_tool_calls']==history[ai[i]]['tool_calls'],tid,'batch changed at commit')
         task_draft, previous_generation_end = None, None
         for path in job_paths:
@@ -226,7 +226,7 @@ def audit_run(root, output=None):
                                   state_messages(expected,observation,policy_version=state_version))
                         if r['kind']!='generate': expected.append(candidate_message(previous))
                         elif not confirming: expected.append(dict(role='assistant',content=STATE_PREFIX))
-                    expected=audit_messages(protocol, expected)
+                    expected=nonthinking_messages(expected)
                     check(r['request']['messages']==archive_media(expected,task),tid,'streaming request changed history or frame prefix')
                     draft=r['request'].get('vllm_xargs',{}).get('livestar_temporal_draft')
                     previous_valid=False
@@ -310,11 +310,11 @@ def audit_run(root, output=None):
                           tid,'harness used a state or confirmation actor')
                     if generating:
                         check(not p.get('continue_final_message'),tid,'harness injected an assistant prefill')
-                check(sampling_matches(protocol,p,score=not generating)
+                check(sampling_matches(protocol,p)
                       and p['max_tokens']==(protocol['max_tokens'] if generating else 1)
-                      and p['seed']==protocol['seed'] and thinking_matches(protocol,p),tid,'sampling changed')
+                      and p.get('seed')==protocol.get('seed') and thinking_matches(protocol,p),tid,'sampling changed')
                 if generating and 'response' in r and not r.get('error'):
-                    check(response_thinking_matches(protocol,r['response']),tid,'unexpected reasoning output')
+                    check(response_thinking_matches(r['response']),tid,'unexpected reasoning output')
                     state_request=state_policy and (not native_stream or
                         (job['kind']=='watch' and not r.get('native_confirmation')))
                     if state_request:

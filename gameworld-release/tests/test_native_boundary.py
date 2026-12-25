@@ -28,9 +28,9 @@ class NativeBoundaryTests(unittest.TestCase):
 
     def test_native_registry_checks_process_and_image_budget(self) -> None:
         profile = WORKER.load_profile(
-            ROOT
-            / "benchmark/profiles/qwen3vl32b_fp8_native_small_image_key12.json"
+            ROOT / "benchmark/profiles/qwen3vl32b_fp8_native.json"
         )
+        profile["image_budget"] = {"max_pixels": 262144}
         stat = pathlib.Path(f"/proc/{os.getpid()}/stat").read_text()
         ticks = stat[stat.rfind(")") + 2 :].split()[19]
         registry = {

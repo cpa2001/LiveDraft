@@ -185,7 +185,7 @@ class WaitGateTests(unittest.IsolatedAsyncioTestCase):
             action_gate=dict(theta=1, fixed_wait_token_ids=WAIT_IDS, fixed_wait_output=WAIT_OUTPUT,
                 reference_mode='last_executed_wait'))))
         row = analyze_record(dict(harness='livestar-wait-gate', game='29_tetris', task='29_01',
-            seed=7, status='completed', output=str(self.root)), self.root)
+            seed=0, status='completed', output=str(self.root)), self.root)
         self.assertEqual(row['violations'], [])
         self.assertEqual(row['action_gate_fires'], 3)
         self.assertEqual(row['action_gate_initial_floor_fires'], 3)
@@ -247,7 +247,7 @@ class WaitEntryPointTests(unittest.TestCase):
                 for status in ['pending', 'running', 'completed', 'error']:
                     with self.subTest(harness=harness, status=status):
                         row = analyze_record(dict(harness=harness, status=status,
-                            game='29_tetris', task='29_01', seed=7, run_id='not_started'),
+                            game='29_tetris', task='29_01', seed=0, run_id='not_started'),
                             Path(tmp), settled_only=True)
                         self.assertEqual('missing_ours_game_gate_metadata' in row['violations'],
                             status in ['completed', 'error'])
@@ -278,7 +278,7 @@ class WaitEntryPointTests(unittest.TestCase):
                 patch('backends.vllm_http.experiment', side_effect=lambda *a, **k: nullcontext()), \
                 patch.object(runner, 'RealtimeSupervisor', return_value=NS(run=AsyncMock(return_value=dict(error=None)))):
             args = runner.parser().parse_args(['--config', '29_tetris+29_01+qwen3.5-9b',
-                '--harness', 'livestar-wait-gate', '--seed', '7', '--out-dir', tmp,
+                '--harness', 'livestar-wait-gate', '--seed', '0', '--out-dir', tmp,
                 '--served-model', 'gameworld-qwen35-9b'])
             self.assertEqual(runner.run_once(args, (engine, NS(), config)), 0)
             meta = json.loads((Path(tmp)/'run_config.json').read_text())

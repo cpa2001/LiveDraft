@@ -54,7 +54,6 @@ def parser():
     from runtime.harnesses.livestar_native import ACTIVE_HARNESS_MODES
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--config", required=True, help="game+task+registered General model")
-    p.add_argument('--policy-profile', help='Named policy configuration to validate and record')
     p.add_argument("--harness", choices=["gameworld", "gameworld-gated", "livestar-periodic", "livestar-gated", "livestar-stream-action", *ACTIVE_HARNESS_MODES], required=True)
     p.add_argument("--seed", type=int, required=True)
     p.add_argument("--wall-budget-sec", type=float, default=60,
@@ -130,19 +129,6 @@ def game_library_identity(root=None):
     return release_source.game_identity(root)
 
 
-def validate_policy_runtime(profile, engine):
-    for capability in profile.get('required_service_capabilities', []):
-        if not engine.server_info.get('capabilities', {}).get(capability):
-            raise ValueError('Policy requires service capability: ' + capability)
-    model = engine.server_info['model']
-    for key, value in profile['speculative_decoding'].items():
-        if model.get('speculative_decoding', {}).get(key) != value:
-            raise ValueError(f'Policy runtime mismatch for {key}')
-    for key, value in profile.get('server_expectations', {}).items():
-        if model.get(key) != value:
-            raise ValueError(f'Policy runtime mismatch for {key}: {model.get(key)!r}')
-
-
 def connect_observer(args):
     if not (args.model_path / "config.json").is_file():
         raise FileNotFoundError("A local Qwen checkpoint is required")
@@ -216,13 +202,6 @@ def run_once(args, observer_bundle=None):
         raise ValueError('Unsupported native General model: ' + model_id)
     if model_id.startswith('qwen3.5-') and args.harness not in {'livestar-top1-revise', 'livestar-action-gated', 'livestar-thought-gated-async', 'livestar-intent-gated-async', 'livestar-intent-shared-async', 'livestar-think-then-gate-async', 'livestar-ours-game','livestar-wait-gate'}:
         raise ValueError('Qwen3.5 currently supports the native-loop thought-revise policy')
-    policy_profile = None
-    if getattr(args, 'policy_profile', None):
-        profile_path = ROOT / 'benchmark/policy_profiles' / (args.policy_profile + '.json')
-        policy_profile = json.loads(profile_path.read_text())
-        for key, value in policy_profile['parameters'].items():
-            if getattr(args, key) != value:
-                raise ValueError(f'Policy profile mismatch for {key}: {getattr(args, key)!r}')
     args.out_dir = args.out_dir.resolve()
     if args.stream_context_span_sec < 0 or args.stream_history_stride < 1 or args.stream_history_frames < 0 or (
             args.stream_context in {"feedback", "stateful", "predictive"} and args.stream_history_frames < 1):
@@ -267,8 +246,6 @@ def run_once(args, observer_bundle=None):
         meta.update(action_output_contract='gameworld_qwen35_native_function_xml_v1',
             action_message_contract='gameworld_qwen35_native_chat_history_v1',
             action_enable_thinking=args.harness in {'livestar-thought-gated-async', 'livestar-intent-gated-async', 'livestar-think-then-gate-async'})
-    if policy_profile:
-        meta['policy_profile'] = policy_profile
     save_json(args.out_dir / "run_config.json", meta)
     from runtime.harnesses.livestar_native import HARNESS_MODES, NATIVE_DRAFT_POLICY_VERSION
     if args.harness in HARNESS_MODES:
@@ -522,16 +499,12 @@ def run_once(args, observer_bundle=None):
                 raise ValueError('Start the paired LiveStar service worktree before using livestar-ours-game')
             if not math.isfinite(args.gate_theta):
                 raise ValueError('Top1 threshold must be finite')
-        if policy_profile:
-            validate_policy_runtime(policy_profile, engine)
-            if engine.max_pixels != policy_profile['image_pixels'][1]:
-                raise ValueError('Resident client image budget differs from the selected policy')
         # A session may retain config references; no session/actor state crosses runs.
         obs_args, obs_config = copy.deepcopy(obs_args), copy.deepcopy(obs_config)
         engine.calls.clear()
         meta.update(server_info=engine.server_info, observer_config=asdict(obs_config),
             observer_image_processing=dict(client_max_pixels=engine.max_pixels,
-                mode=(policy_profile or {}).get('image_pixels', [65536, 262144])),
+                mode=[65536, 262144]),
             livestar_source_sha256=(source_identity(args.livestar_root, ["inference/*.py", "inference/backends/*.py", "evaluate/sentinel/*.py"]) if args.livestar_root is not None else release_source.livestar_sources()),
             models=models, actor_prompt=cfg.system_prompts[0])
         save_json(args.out_dir / "run_config.json", meta)

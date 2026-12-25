@@ -325,7 +325,6 @@ def test_an_explicit_l_max_beats_the_backend_default():
 
 
 def test_livestar_default_is_unchanged_end_to_end():
-    # The whole point: every reading already committed under eval_result/ must
-    # still be reproducible by the default invocation.
+    # The default invocation must keep the original memory limit.
     _, config = _args(C.StreamingProfile.OMNISTAR)
     assert config.memory.l_max == 160

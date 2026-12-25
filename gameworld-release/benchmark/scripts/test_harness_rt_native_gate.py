@@ -1,6 +1,7 @@
 """Native payload parity, silent-gate behavior, and actual top-1 score context."""
 import asyncio
 import copy
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -9,8 +10,8 @@ import unittest
 from unittest.mock import AsyncMock, Mock
 
 ROOT = Path(__file__).resolve().parents[2]
-SNAPSHOT = ROOT.parent / 'gameworld-harness-rt-official/results/harness_rt_parallel_preparation/livestar_snapshot'
-sys.path[:0] = [str(ROOT), str(SNAPSHOT), str(SNAPSHOT / 'inference')]
+sys.path.insert(0, str(ROOT))
+CHECKPOINT = Path(os.environ.get('LIVEDRAFT_TEST_QWEN3VL_MODEL', '/nonexistent-livedraft-model'))
 
 from PIL import Image
 from agents.mm_agents.qwen_common.local import QwenLocalConfig
@@ -35,7 +36,7 @@ class NativeGateLoopTests(unittest.IsolatedAsyncioTestCase):
             Image.new('RGB', (32, 32), 'white').save(path)
             cfg = build_runtime_config('29_tetris+29_01+qwen3-vl-8b-instruct')
             args = parser().parse_args(['--config','29_tetris+29_01+qwen3-vl-8b-instruct',
-                '--harness','gameworld-gated','--seed','7','--out-dir',tmp])
+                '--harness','gameworld-gated','--seed','0','--out-dir',tmp])
             s = RealtimeSupervisor(cfg, args)
             s.log = Journal(tmp)
             self.addCleanup(s.log.close)
@@ -124,12 +125,13 @@ class NativeGateLoopTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(events, ['action_start','action_end','rearm']*2)
 
 
+@unittest.skipUnless((CHECKPOINT / 'config.json').is_file(), 'local Qwen3-VL checkpoint unavailable')
 class NativeScoreContextTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         from transformers import AutoProcessor
         from backends.qwen3vl_prompt import TokenizerShim
-        cls.processor = AutoProcessor.from_pretrained(ROOT.parent/'models/qwen3-vl-8b-instruct', local_files_only=True)
+        cls.processor = AutoProcessor.from_pretrained(CHECKPOINT, local_files_only=True)
         cls.tokenizer = TokenizerShim(cls.processor)
 
     def test_score_preserves_native_text_history_and_changes_only_current_pixels(self):

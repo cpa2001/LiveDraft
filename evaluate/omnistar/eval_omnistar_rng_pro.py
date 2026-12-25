@@ -81,8 +81,8 @@ def build_args():
              "(streaming_infer.TASK_PROMPT), NOT the eval file's question -- "
              "this driver never reads that -- so --eval-file cannot change it "
              "and a variant study needs this flag. Set only for prompt "
-             "experiments: it breaks comparability with every committed arm, "
-             "which all share the shipping instruction. Recorded in "
+             "experiments: a run with another prompt is not comparable with "
+             "runs that use the default instruction. Recorded in "
              "run_config.json so a run says which prompt it ran.")
     p.add_argument("--video-ids", default=None,
                    help="file of video ids, one per line. The same subsets the base "
@@ -203,7 +203,7 @@ def main():
                            # Which instruction this run actually used. A prompt
                            # variant is invisible in every other artifact, so
                            # without this a reader cannot tell a variant arm
-                           # from a shipping one.
+                           # from a default one.
                            "task_prompt": streaming_infer.TASK_PROMPT})
                 wrote_run_config = True
             STAGES.reset()

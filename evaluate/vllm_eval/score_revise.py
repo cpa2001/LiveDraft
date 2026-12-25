@@ -6,7 +6,46 @@ import json
 from pathlib import Path
 
 from evaluate.common.eval_infer_result import _load_ground_truth_segments
-from evaluate.vllm_eval.wm_sweep import _cursor_metrics
+
+
+def _cursor_metrics(segments, times):
+    prediction_idx = 0
+    diffs_first, diffs_cum, redun, cover = [], [], [], []
+    hits = 0
+    for start, end, _caption in segments:
+        matched = []
+        temp = prediction_idx
+        while temp < len(times):
+            pred = times[temp]
+            if start <= pred <= end:
+                matched.append(pred)
+                prediction_idx = temp + 1
+                temp += 1
+            elif pred > end:
+                break
+            else:
+                prediction_idx = temp + 1
+                temp += 1
+        if matched:
+            diffs_first.append(matched[0] - start)
+            diffs_cum.append(sum(pred - start for pred in matched))
+            cover.append(1.0)
+            hits += 1
+        else:
+            diffs_first.append(end - start)
+            diffs_cum.append(end - start)
+            cover.append(0.0)
+        redun.append(abs(1 - len(matched)))
+    n = len(segments)
+    return {
+        "TimDiff_released": sum(diffs_first) / n,
+        "TimDiff_paper": sum(diffs_cum) / n,
+        "TimRedun": sum(redun) / n,
+        "TimCover": sum(cover) / n,
+        "n_responses": len(times),
+        "n_segments": n,
+        "n_hits": hits,
+    }
 
 
 def score_records(records, segments, timestamp="start"):

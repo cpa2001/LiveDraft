@@ -23,7 +23,7 @@ are rewritten; the first three each for a failure measured under vllm-latest
     on their union. All three now say ``<|im_end|>``, which drops ``<|im_start|>``
     from the stop set. It does NOT move the tokenizer's EOS: tokenization_internlm2.py
     hardcodes ``eos_token_id`` to the sentencepiece EOS (2), so the served stop set
-    measured 2026-09-28 is ``[2, 92542]`` and the engine declares both. Encoding does
+    is ``[2, 92542]`` and the engine declares both. Encoding does
     not read the EOS token (``add_eos_token`` is off), so no id moves.
 
 Everything else is copied byte for byte. ``livestar_vllm_manifest.json`` records the

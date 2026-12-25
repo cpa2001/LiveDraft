@@ -27,8 +27,7 @@ Use 0 to 1000 integers for coordinates as specified by the tools; call finish wh
 _NATIVE_TOOLS = ('\nAfter the state block, strictly follow the model tool-calling format and provided tool definitions. '
                  'Use the answer tool to submit choices rather than custom tags like <answer>.')
 STATE_PROMPT = _V3_BODY + _NATIVE_TOOLS
-# Keep the historical prompt available for fixed-input ablations. Never edit
-# frozen artifacts or interpret the experimental v4 as a calibrated policy.
+# Prompt versions.
 STATE_PROMPTS = {
     'livingscreen_state_v3': _V3_BODY + (
         '\nAfter the state block, strictly use the <tool_call><function=...> tool-call format specified by the tool definitions. '

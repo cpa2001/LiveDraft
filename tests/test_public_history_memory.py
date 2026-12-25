@@ -3,12 +3,11 @@ import copy
 from dataclasses import asdict, replace
 import hashlib
 import json
-import sys
 
 import pytest
 
-from evaluate.vllm_eval import eval_histories_public_budget as budget
 from evaluate.vllm_eval import eval_qwen3vl_vllm as driver
+from evaluate.vllm_eval import history
 from public_history_memory import PublicBudgetHistorySession, PublicCaptionMemory
 from public_history_session import PublicHistorySession
 from streaming_arrival import ReleasedFrame, ServiceClock
@@ -150,61 +149,55 @@ def test_session_rejects_retrieval_before_any_requests():
     assert engine.requests == []
 
 
-@pytest.mark.parametrize("backend", budget.BACKENDS)
-@pytest.mark.parametrize("mode", ["public", "inference"])
+@pytest.mark.parametrize("backend", ["qwen3vl", "livestar_vllm", "internvl3", "qwen35"])
+@pytest.mark.parametrize("mode", ["public-clip", "inference"])
 def test_cli_records_effective_policy_and_keeps_audit_cache_lifecycle(tmp_path, monkeypatch, backend, mode):
     manifest = tmp_path/"frames.jsonl"
     manifest.write_text("".join(json.dumps(asdict(arrival(t)))+"\n" for t in range(4)))
     out = tmp_path/"result"
     engine = TemporalEngine()
     monkeypatch.setattr(driver, "build_engine", lambda args: engine)
-    original_session = driver.VLLMArrivalSession
-    original_identity = driver.require_vllm_eval_identity
-    monkeypatch.setattr(sys, "argv", cli_args(out)+[
-        "--backend", backend, "--history-mode", mode, "--no-retrieval",
-        "--frame-manifest", str(manifest)])
-    budget.main()
+    argv = cli_args(out)+[
+        "--backend", backend, "--history-session", mode, "--no-retrieval",
+        "--frame-manifest", str(manifest)]
+    driver.main(argv, defaults={"history_audit": True})
     config = json.loads((out/"run_config.json").read_text())
     record = json.loads((out/"online_eval_result.jsonl").read_text())
     summary = json.loads((out/"video_summary.jsonl").read_text())
     trace = [json.loads(s) for s in (out/"frame_trace.jsonl").read_text().splitlines()]
     policy = record["history_ablation"]
     assert policy == config["history_ablation"]
-    assert policy["memory_accounting"] == ("public_captions" if mode == "public" else "raw_clips")
+    assert policy["memory_accounting"] == ("public_captions" if mode == "public-clip" else "raw_clips")
     assert policy["memory_structure"] == "raw_clips"
     assert policy["caption_charge_timing"] == "on_finalize"
-    assert trace[-1]["active_tokens"] == (7 if mode == "public" else 12)
-    for name in budget.SOURCES:
-        assert config["source_sha256"][name] == hashlib.sha256((budget.base.REPO_ROOT/name).read_bytes()).hexdigest()
+    assert trace[-1]["active_tokens"] == (7 if mode == "public-clip" else 12)
+    name = "inference/public_history_memory.py"
+    assert config["source_sha256"][name] == hashlib.sha256((driver.ROOT/name).read_bytes()).hexdigest()
     assert summary["public_lines"] == summary["public_revisions"] == 2
     assert summary["frames"] == 4 and len(record["fires"]) == 4
     assert engine.resets == ["before:eval", True, False, False, True, "after:eval"]
-    assert driver.VLLMArrivalSession is original_session
-    assert driver.require_vllm_eval_identity is original_identity
     requests = len(engine.requests)
     with pytest.raises(FileExistsError):
-        budget.main()
+        driver.main(argv, defaults={"history_audit": True})
     assert len(engine.requests) == requests
 
 
-def test_cli_defaults_to_corrected_public_and_preserves_failure_output(tmp_path, monkeypatch):
+def test_cli_preserves_failure_output(tmp_path, monkeypatch):
     manifest = tmp_path/"frames.jsonl"
     manifest.write_text("".join(json.dumps(asdict(arrival(t)))+"\n" for t in range(4)))
     out = tmp_path/"result"
     monkeypatch.setattr(driver, "build_engine", lambda args: TemporalEngine())
-    original_session = driver.VLLMArrivalSession
     seen = []
     def fail(record, summary, artifacts, args):
-        seen.append("public" if args.history_session == "public-clip" else "inference")
+        seen.append(args.history_session)
         raise ValueError("deliberate audit failure")
-    monkeypatch.setattr(budget.history, "annotate", fail)
-    monkeypatch.setattr(sys, "argv", cli_args(out)+["--no-retrieval", "--frame-manifest", str(manifest)])
+    monkeypatch.setattr(history, "annotate", fail)
     with pytest.raises(ValueError, match="deliberate audit failure"):
-        budget.main()
-    assert seen == ["public"]
+        driver.main(cli_args(out)+["--history-session", "public-clip", "--no-retrieval",
+                                   "--frame-manifest", str(manifest)])
+    assert seen == ["public-clip"]
     assert (out/"v_history_audit_failed/online_eval_result.jsonl").exists()
     assert not (out/"online_eval_result.jsonl").exists()
-    assert driver.VLLMArrivalSession is original_session
 
 
 @pytest.mark.parametrize("extra", [
@@ -218,18 +211,16 @@ def test_invalid_protocol_rejected_before_io(tmp_path, monkeypatch, extra):
         pytest.fail("invalid public-budget protocol reached I/O")
     monkeypatch.setattr(driver, "load_manifest", forbidden)
     monkeypatch.setattr(driver, "build_engine", forbidden)
-    original_session = driver.VLLMArrivalSession
     # --pro alone enables retrieval; other cases explicitly disable it.
     retrieval = [] if extra == ["--pro"] else ["--no-retrieval"]
-    monkeypatch.setattr(sys, "argv", cli_args(tmp_path/"unused")+retrieval+extra)
     with pytest.raises(SystemExit):
-        budget.main()
-    assert driver.VLLMArrivalSession is original_session
+        driver.main(cli_args(tmp_path/"unused")+["--history-session", "public-clip"]+retrieval+extra)
     assert driver.build_engine is forbidden
 
 
-def test_inference_factory_uses_original_session():
+def test_inference_session_uses_original_class():
     args, config = config_args(mode="inference")
-    session = budget.make_session(TemporalEngine(), args, config, ServiceClock("virtual"))
+    session = history.session_class(args, VLLMArrivalSession)(
+        TemporalEngine(), args, config, ServiceClock("virtual"))
     assert type(session) is VLLMArrivalSession
     assert type(session.stm) is ShortTermMemory

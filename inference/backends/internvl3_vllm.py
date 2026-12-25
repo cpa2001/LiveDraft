@@ -99,9 +99,7 @@ class ImageFrame:
 def describe_expansion_mismatch(shim, prompt, got):
     """Why the server's prompt ids differ from the ones this module predicted.
 
-    The guard that raises this fires mid-campaign, after a model load and a
-    queue of shards, and "differs from the HF protocol" alone leaves nothing to
-    debug with. Report the first divergent index and a decoded window either
+    Report the first divergent index and a decoded window either
     side of it, which is enough to tell a tiling disagreement (the counts move
     by a multiple of the frame cost) from a tokenizer one (a short local edit).
     """
@@ -229,8 +227,7 @@ class InternVL3VLLMEngine(MultimodalRequestMixin):
             raise ValueError("patch grid and tokens per frame disagree")
         # LiveStar-8B's slow InternLM2 tokenizer does not survive vLLM's text
         # fallback, so its requests carry the marker as token ids (see
-        # collapse_image_blocks). The other families keep the text route their
-        # campaigns ran on.
+        # collapse_image_blocks). The other families use the text route.
         self.submission = "marker_ids" if model_kind == "livestar_vllm" else "text"
         if self.submission == "marker_ids":
             self._marker_ids = tuple(self.tokenizer.encode(IMAGE_MARKER, add_special_tokens=False))
@@ -391,8 +388,7 @@ class InternVL3VLLMEngine(MultimodalRequestMixin):
     def prepare_ids(self, history, question, frames, label_ids, self_check=False):
         """Continue from text the model already produced.
 
-        The name is historical: *exact* ids are not deliverable on this
-        transport, and pretending otherwise is what used to abort a campaign.
+        *Exact* ids are not deliverable on this transport.
         vLLM reaches the image expansion by decoding the submitted ids,
         replacing the marker in text and re-encoding -- the token-space match
         cannot fire because ``<image>`` is not an added token -- so the model is
@@ -500,8 +496,7 @@ class InternVL3VLLMEngine(MultimodalRequestMixin):
     # the cache reaches past the caption's first token -- which is what happens right after a request
     # with the same history + question + frames: the caption generated from it, or labels already
     # scored on it, are cached behind the prefix. Such a score used to pay a cached read and then a
-    # fresh fallback (2026-09-27: 23 fallbacks a video on InternVL3.5 NOK-Context, 29% of its
-    # foreground time); it now reads fresh at once. Only the request pattern changes: the fresh read
+    # fresh fallback; it now reads fresh at once. Only the request pattern changes: the fresh read
     # is the fallback's own request, and an unpredicted hit still falls back.
     RECENT_PREFIXES = 256
 
@@ -575,13 +570,10 @@ class InternVL3VLLMEngine(MultimodalRequestMixin):
         re-encoding, and the encoder writes ``"\n"`` + ``" \n"`` as the single
         token ``"\n \n"``. The ids this module submits then stop being a token
         prefix of the ids the server computes, and ``_run``'s expansion check
-        fires -- on the one video in a few hundred where greedy decoding opened
-        with a newline, hours into a campaign.
+        fires.
 
-        Measured on this checkpoint: the seam merges **only** when the body
-        begins with a newline. A leading space, tab, digit, quote or dash does
-        not, and none of the 993 OmniStar GT captions begins with a newline. So
-        this trims whitespace no caption wanted and is a no-op for real text.
+        The seam merges only when the body begins with a newline, so this is a
+        no-op for real text.
         """
         kept = list(ids)
         while kept and not self.tokenizer.decode(
@@ -631,7 +623,7 @@ class InternVL3VLLMEngine(MultimodalRequestMixin):
 
     def generate_raw(self, prompt, max_tokens, kind="answer", token_logprobs=False,
                      repetition_penalty=None):
-        """As the Qwen backend's (2026-09-27, --wm-reverse-surprise-evidence generation):
+        """As the Qwen backend's:
         ``token_logprobs`` also returns ``token_nll``, the NLL of each body token as sampled
         (a server with --logprobs-mode raw_logprobs gives them without the repetition penalty);
         ``repetition_penalty`` overrides the caption sampling's. A body whose leading whitespace

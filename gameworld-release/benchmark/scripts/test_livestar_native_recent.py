@@ -124,7 +124,7 @@ class NativeRecentTests(unittest.IsolatedAsyncioTestCase):
                 native_history_layout=native_history_layout(getattr(self, 'model_key', 'qwen3.5-9b')),
                 reference_mode='full_wait_self_check', excluded_token_ids=[22, 99], memory_mode='native_recent'))))
         row = analyze_record(dict(harness='livestar-wait-gate', game='29_tetris', task='29_01',
-            seed=7, status='completed', output=str(self.root)), self.root)
+            seed=0, status='completed', output=str(self.root)), self.root)
         self.assertEqual(row['violations'], [])
         def wrong_history(name):
             data = self.rows(name)

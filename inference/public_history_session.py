@@ -1,4 +1,4 @@
-"""Model-visible public history for the OmniStar histories ablation.
+"""Model-visible public history.
 
 Raw clips remain the STM's accounting/pruning source. Only their prompt view
 is folded: frames of a revision chain stay ordered, with its latest caption.

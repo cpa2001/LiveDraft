@@ -7,13 +7,12 @@ import hashlib
 import json
 from pathlib import Path
 import re
-import sys
 from types import SimpleNamespace
 
 import pytest
 
-from evaluate.vllm_eval import eval_histories as histories
 from evaluate.vllm_eval import eval_qwen3vl_vllm as driver
+from evaluate.vllm_eval import history
 from evaluate.vllm_eval.derive_revise import derive_rows, events_of
 from evaluate.vllm_eval.score_revise import score_records
 from revise import fold
@@ -83,7 +82,7 @@ def config_args(mode="public", ratio=.1):
     args = parser.parse_args(["--backend", "qwen3vl", "--gate-k", "1", "--gate-theta", "1",
                              "--kv", "--no-retrieval", "--max-new-tokens", "64",
                              "--l-max", "1000000000"])
-    args.history_mode, args.revision_ratio = mode, ratio
+    args.history_session, args.revision_ratio = mode, ratio
     args.vllm_spec_decode = "temporal"
     apply_pro_preset(args)
     return args, streaming_config_from_args(args)
@@ -97,7 +96,7 @@ def arrival(t, n=4):
 def run_session(mode="public", captions=CAPTIONS, peaks=(0, 0, 0), cls=None, ratio=.1):
     args, config = config_args(mode, ratio)
     engine = TemporalEngine(captions, peaks)
-    factory = cls or histories.make_session
+    factory = cls or history.session_class(args, VLLMArrivalSession)
     session = factory(engine, args, config, ServiceClock("virtual"), task_prompt="TASK\n")
     session.video_id = "v"
     traces = []
@@ -204,7 +203,7 @@ def test_gamma_boundary_and_missing_evidence():
 
 
 def cli_args(out):
-    return ["histories", "--out-dir", str(out), "--backend", "qwen3vl",
+    return ["--out-dir", str(out), "--backend", "qwen3vl",
             "--model-kind", "instruct", "--vllm-spec-decode", "temporal",
             "--gate-k", "1", "--gate-theta", "1", "--clock", "virtual",
             "--frame-manifest", "/unused/frames.jsonl"]
@@ -212,32 +211,17 @@ def cli_args(out):
 
 @pytest.mark.parametrize("extra", [
     ["--revision-ratio", "nan"], ["--revision-ratio", "-0.1"],
-    ["--history-mode", "unknown"], ["--vllm-spec-decode", "off"],
-    ["--gate-k", "0", "--gate-alpha", "1.1"],
-    ["--replay-fires", "/unused.jsonl"], ["--backend", "qwen35"],
+    ["--history-session", "unknown"],
+    ["--replay-fires", "/unused.jsonl"], ["--model-kind", "thinking"],
 ])
 def test_invalid_cli_fails_before_loading_inputs_or_connecting(extra, monkeypatch, tmp_path):
     def forbidden(*args, **kwargs):
-        pytest.fail("invalid ablation reached I/O")
+        pytest.fail("invalid options reached I/O")
     monkeypatch.setattr(driver, "build_engine", forbidden)
     monkeypatch.setattr(driver, "load_manifest", forbidden)
-    before = driver.VLLMArrivalSession
-    monkeypatch.setattr(sys, "argv", cli_args(tmp_path / "unused") + extra)
     with pytest.raises(SystemExit):
-        histories.main()
-    assert driver.VLLMArrivalSession is before
-    assert driver.build_engine is forbidden
+        driver.main(cli_args(tmp_path / "unused") + ["--history-session", "public"] + extra)
     assert not (tmp_path / "unused").exists()
-
-
-def test_non_lookup_service_rejected_without_generating(monkeypatch):
-    engine = TemporalEngine()
-    engine.server_info["model"]["speculative_decoding"]["temporal_lookup"] = None
-    monkeypatch.setattr(driver, "build_engine", lambda args: engine)
-    with histories.history_driver():
-        with pytest.raises(ValueError, match="lookup K4"):
-            driver.build_engine(SimpleNamespace())
-    assert engine.requests == []
 
 
 @pytest.mark.parametrize("mode", ["inference", "public"])
@@ -247,20 +231,15 @@ def test_cli_output_provenance_fold_and_raw_timing(tmp_path, monkeypatch, mode):
     out = tmp_path / mode
     engine = TemporalEngine()
     monkeypatch.setattr(driver, "build_engine", lambda args: engine)
-    original_session = driver.VLLMArrivalSession
-    monkeypatch.setattr(sys, "argv", cli_args(out) + [
-        "--history-mode", mode, "--frame-manifest", str(manifest)])
-    histories.main()
-    assert driver.VLLMArrivalSession is original_session
+    argv = cli_args(out) + ["--history-session", mode, "--frame-manifest", str(manifest)]
+    driver.main(argv, defaults={"history_audit": True})
     config = json.loads((out / "run_config.json").read_text())
-    assert config["history_ablation"] == histories.history_protocol(
-        SimpleNamespace(history_mode=mode, revision_ratio=.1))
-    for name in histories.SOURCES:
+    assert config["history_ablation"]["history_session"] == mode
+    for name in driver.SHARED_PROVENANCE:
         assert config["source_sha256"][name] == hashlib.sha256(
-            (histories.REPO_ROOT / name).read_bytes()).hexdigest()
+            (driver.ROOT / name).read_bytes()).hexdigest()
     record = json.loads((out / "online_eval_result.jsonl").read_text())
     summary = json.loads((out / "video_summary.jsonl").read_text())
-    trace = [json.loads(s) for s in (out / "frame_trace.jsonl").read_text().splitlines()]
     assert len(record["fires"]) == len(record["source_result"]) == 4
     assert summary["public_lines"] == summary["public_revisions"] == 2
     assert summary["revises"] == 0 and summary["lines"] == 4
@@ -273,35 +252,8 @@ def test_cli_output_provenance_fold_and_raw_timing(tmp_path, monkeypatch, mode):
     gt = {"v": [(float(t), float(t + 1), "event") for t in range(4)]}
     assert score_records([record], gt)["summary"]["n_responses"] == 4
     assert score_records([derived], gt)["summary"]["n_responses"] == 2
-    if mode == "public":
-        corrupted = copy.deepcopy(trace)
-        corrupted[1]["public_line_id"] = 1
-        with pytest.raises(ValueError, match="disagrees"):
-            histories.annotate_result(record, summary, {"frame_trace.jsonl": corrupted},
-                                      SimpleNamespace(history_mode=mode, revision_ratio=.1))
     # Existing output directories are refused before another service connection.
     request_count = len(engine.requests)
     with pytest.raises(FileExistsError):
-        histories.main()
+        driver.main(argv, defaults={"history_audit": True})
     assert len(engine.requests) == request_count
-    assert driver.VLLMArrivalSession is original_session
-
-
-def test_failed_audit_preserves_the_completed_raw_trajectory(tmp_path, monkeypatch):
-    manifest = tmp_path / "frames.jsonl"
-    manifest.write_text("".join(json.dumps(asdict(arrival(t))) + "\n" for t in range(4)))
-    out = tmp_path / "public"
-    monkeypatch.setattr(driver, "build_engine", lambda args: TemporalEngine())
-    def failed_audit(*args):
-        raise ValueError("deliberate audit mismatch")
-    monkeypatch.setattr(histories, "annotate_result", failed_audit)
-    monkeypatch.setattr(sys, "argv", cli_args(out) + [
-        "--history-mode", "public", "--frame-manifest", str(manifest)])
-    with pytest.raises(ValueError, match="deliberate audit"):
-        histories.main()
-    partial = out / "v_history_audit_failed"
-    record = json.loads((partial / "online_eval_result.jsonl").read_text())
-    assert [f["caption"] for f in record["fires"]] == CAPTIONS
-    assert len((partial / "frame_trace.jsonl").read_text().splitlines()) == 4
-    assert (out / "failures.jsonl").exists()
-    assert not (out / "online_eval_result.jsonl").exists()

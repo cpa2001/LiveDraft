@@ -250,7 +250,6 @@ SHARED_PROVENANCE = (
     "inference/public_history_session.py",
     "inference/public_history_memory.py",
     "evaluate/vllm_eval/history.py",
-    "evaluate/vllm_eval/eval_histories_public_budget.py",
     "inference/online_transcript.py", "inference/backends/beam_results.py",
     "inference/backends/vllm_http.py", "inference/streaming_vllm.py",
     "inference/streaming_config.py", "inference/streaming_infer.py",
@@ -594,7 +593,7 @@ def main(argv=None, *, defaults=None):
                 score_cache_fallbacks=sum(r["score_cache_fallbacks"] for r in summaries),
                 cot_consumed_fires=sum(r.get("planner", {}).get("cot_consumed_fires", 0) for r in summaries),
                 max_backlog=max(r["max_backlog"] for r in summaries),
-                note="development timing; compare only matched manifests/fire rates; no quality claim")
+                note="compare runs only with matched inputs and fire rates")
             write_json(out / "summary.json", total)
             print(vid, summary["frames"], "frames", summary["fires"], "fires", round(summary["executor_service_seconds"], 3), "s", flush=True)
 

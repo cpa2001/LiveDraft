@@ -624,7 +624,7 @@ def pick_boundary_events(events: Sequence[CCEvent]) -> Dict[str, CCEvent]:
 
 
 def select_subset_keys(events: Sequence[CCEvent], raw_classes: Mapping[str, str],
-                       *, name: str, size: int, seed: int = 42) -> List[str]:
+                       *, name: str, size: int) -> List[str]:
     """Deterministic subset. ``raw_classes`` maps event key -> sport class."""
     if size < 1:
         raise ProtocolError("subset size must be positive")
@@ -654,9 +654,6 @@ def select_subset_keys(events: Sequence[CCEvent], raw_classes: Mapping[str, str]
         add(members[0])
     remaining = [event for event in events if event.key not in seen]
     remaining.sort(key=lambda event: (raw_classes.get(event.key, ""), event.key))
-    # seed is part of the frozen algorithm; it only breaks residual ties.
-    remaining.sort(key=lambda event: (raw_classes.get(event.key, ""), event.key))
-    _ = seed
     for event in remaining:
         if len(selected) >= size:
             break

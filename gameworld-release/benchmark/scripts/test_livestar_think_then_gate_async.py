@@ -17,7 +17,6 @@ from runtime.harnesses.livestar_think_then_gate_async import LiveStarThinkThenGa
 
 
 MODULE='runtime.harnesses.livestar_think_then_gate_async.'
-ROOT=Path(__file__).resolve().parents[2]
 
 
 class Tokenizer(existing.Tokenizer):
@@ -274,7 +273,7 @@ class ThinkThenGateTests(unittest.IsolatedAsyncioTestCase):
         a=self.rows('action_submissions')[0]
         self.s.log.append('input_events',device='keyboard',method='press',args=['x'],kwargs={},
             **{k:a[k] for k in ('episode_id','frame_index','time','evidence_age_seconds')})
-        record=dict(run_id='test',output=str(self.root),game='29_tetris',task='29_01',seed=7,
+        record=dict(run_id='test',output=str(self.root),game='29_tetris',task='29_01',seed=0,
             harness='livestar-think-then-gate-async',status='completed')
         result=analyze_record(record,self.root)
         self.assertEqual(result['violations'],[])
@@ -285,7 +284,7 @@ class ThinkThenGateTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('stale_input',analyze_record(record,self.root)['violations'])
 
     async def test_unstarted_record_does_not_require_completed_metadata(self):
-        record=dict(run_id='unstarted',game='29_tetris',task='29_01',seed=7,
+        record=dict(run_id='unstarted',game='29_tetris',task='29_01',seed=0,
             harness='livestar-think-then-gate-async',status='pending')
         self.assertEqual(analyze_record(record,self.root)['violations'],[])
         record['status']='error'
@@ -295,41 +294,11 @@ class ThinkThenGateTests(unittest.IsolatedAsyncioTestCase):
 
 
 class ConfigurationTests(unittest.TestCase):
-    def test_suites_resolve_thinking_policy_and_record_correct_metadata(self):
-        import yaml
-        import run_harness_rt as runner
-        for scope,count in [('representative8',8),('full168',168)]:
-            with self.subTest(scope=scope),tempfile.TemporaryDirectory() as out:
-                suite=yaml.safe_load((ROOT/'benchmark/suites'/
-                    f'harness_rt_qwen35_9b_think_then_gate_{scope}_noage_stall180_step400_seed7.yaml').read_text())
-                self.assertEqual(len(suite['cases']),count)
-                self.assertEqual(suite['harnesses'],['livestar-think-then-gate-async'])
-                case=suite['cases'][0]
-                argv=['--config',f'{case["game"]}+{case["task"]}+{suite["model"]}',
-                    '--seed','7','--out-dir',out]
-                for key,value in suite['parameters'].items():
-                    flag='--'+key.replace('_','-')
-                    argv+=([flag] if value else []) if isinstance(value,bool) else [flag,str(value)]
-                args=runner.parser().parse_args(argv)
-                with patch.object(runner,'source_identity',return_value={}),patch.object(
-                        runner,'game_library_identity',return_value={}),patch.object(
-                        runner,'setup_logging'),patch.object(runner.subprocess,'check_output',return_value='test'),patch.object(
-                        runner.requests,'get',side_effect=RuntimeError('metadata-only')):
-                    with self.assertRaisesRegex(RuntimeError,'metadata-only'):
-                        runner.run_once(args)
-                meta=json.loads((Path(out)/'run_config.json').read_text())
-                self.assertEqual(meta['action_gate']['policy_version'],'shared_think_then_gate_v1')
-                self.assertTrue(meta['action_enable_thinking'])
-                self.assertFalse(meta['evidence_age_expiry_enabled'])
-                self.assertTrue(meta['action_gate']['output_budget_includes_thinking'])
-                self.assertEqual(meta['args']['gate_stall_timeout_sec'],180)
-                self.assertNotIn('status', meta['policy_profile'])
-
     def test_age_default_and_invalid_values_are_explicit(self):
         import run_harness_rt as runner
         with tempfile.TemporaryDirectory() as out:
             args=runner.parser().parse_args(['--config','29_tetris+29_01+qwen3.5-9b',
-                '--harness','livestar-think-then-gate-async','--seed','7','--out-dir',out])
+                '--harness','livestar-think-then-gate-async','--seed','0','--out-dir',out])
             self.assertEqual(args.max_evidence_age_sec,3)
             for value in [-1,float('nan'),float('inf')]:
                 args.max_evidence_age_sec=value

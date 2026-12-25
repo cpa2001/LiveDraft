@@ -88,7 +88,7 @@ async def run(args: argparse.Namespace, profile: dict[str, Any]) -> None:
         f"{args.game}+{args.task}+{profile['model_id']}"
     )
     config.pause_during_inference = False
-    config.random_seed = profile["seed"]
+    config.random_seed = args.seed
     if config.max_steps != 400 or config.speed_multiplier != 1:
         raise ValueError("Native runtime budgets differ from the profile")
     native.prepare_run_artifacts(
@@ -174,6 +174,7 @@ def main() -> int:
     parser.add_argument("--validate-only", action="store_true")
     parser.add_argument("--game")
     parser.add_argument("--task")
+    parser.add_argument("--seed", type=int)
     parser.add_argument("--games-root", type=pathlib.Path)
     parser.add_argument("--endpoint")
     parser.add_argument("--registry", type=pathlib.Path)
@@ -189,6 +190,7 @@ def main() -> int:
         for name in (
             "game",
             "task",
+            "seed",
             "games_root",
             "endpoint",
             "registry",
@@ -196,7 +198,9 @@ def main() -> int:
             "out",
         )
     ):
-        parser.error("Execution requires game, task and all external resources")
+        parser.error(
+            "Execution requires game, task, seed and all external resources"
+        )
     args.out = args.out.resolve()
     if args.out.exists():
         raise FileExistsError("Refusing to reuse an experiment directory")

@@ -567,17 +567,12 @@ def main():
         unique_prompts=len(prompts), occurrences=sum(map(len, members.values())),
         matched_videos=len(identities[first]),
         protocol="one whole-video GT/pred narrative pair per metric, all responses retained",
-        aggregation="equal-video mean of the 3 SemCor or 5 SumFluen dimensions, scale 0-10",
-        limitations=["single pass, no judging or inference-rerun band", "matched fixed-fire development sample"])
+        aggregation="equal-video mean of the 3 SemCor or 5 SumFluen dimensions, scale 0-10")
     if args.input_protocol == "append-only":
         session["input_protocol"] = "append-only"
         session["fires_differ"] = meta.get("fires_differ")
         session["per_arm"] = {item["name"]: item["stats"] for item in loads}
         session["integer_timestamp_builder"] = False
-        session["limitations"] = [
-            "single pass, no judging or inference-rerun band",
-            "append-only commits; fires are diagnostics; empty-output videos retained",
-        ]
     else:
         session["responses_per_arm"] = sum(map(len, identities[first].values()))
     save(out / "judge_session.json", session)
@@ -595,7 +590,7 @@ def main():
         return dict(key=key, kind=prompt["kind"], model="gpt-5.4-mini", pass_index=1,
                     scores=scores, raw=raw, served_by=local.judge.last_served)
     keys = sorted(prompts)
-    random.Random(0).shuffle(keys)
+    random.shuffle(keys)
     results = {}
     with ThreadPoolExecutor(max_workers=args.workers) as pool, (out / ("allresp_judge_cache_" + args.tag + ".jsonl")).open("x") as stream:
         futures = {pool.submit(run, key): key for key in keys}

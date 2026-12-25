@@ -1,7 +1,6 @@
 """Public-caption accounting with the original raw-clip memory structure.
 
-The completed raw-accounting ablation remains in public_history_session.py.
-This variant removes only overwritten captions from the STM's charge; frame
+This removes only overwritten captions from the STM's charge; frame
 costs, caption-finalization timing, Peak-End pruning and FIFO eviction remain
 those of ShortTermMemory. This is not a full serialized-prompt token counter.
 """

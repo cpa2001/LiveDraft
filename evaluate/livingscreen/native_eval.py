@@ -140,7 +140,7 @@ def main():
     ap.add_argument('--observer-base-url', nargs='+')
     ap.add_argument('--model-path', type=Path)
     ap.add_argument('--wait-timeout-policy', choices=('original', 'duration-plus-30'), default='duration-plus-30')
-    ap.add_argument('--seed', type=int, choices=(0,), default=0)
+    ap.add_argument('--seed', type=int)
     ap.add_argument('--batch-invariant', choices=('on', 'off'), default='on',
                     help='verify this setting in every serving process')
     ap.add_argument('--task-ids', nargs='+')
@@ -213,7 +213,7 @@ def main():
                     video_decode=dict(video_backend='opencv', num_frames=-1, fps=-1, do_sample_frames=False),
                     native_video_format=args.native_video_format,
                     prefix_cache_isolation='SHA256 of absolute run output directory as per-request cache_salt; native endpoint has no cache-reset route',
-                    exhaustive_audit='skipped_user_request' if args.skip_audit else 'enabled',
+                    exhaustive_audit='skipped' if args.skip_audit else 'enabled',
                     max_steps=30, use_video=True, keep_tool_rounds=1,
                     use_summary=False, observation_mode='default', threads=args.threads,
                     task_ids=[t['task_id'] for t in tasks], benchmark_source_sha256=sources,
@@ -436,8 +436,8 @@ def main():
                                               for name, value in protocol['service_template_sha256'].items()),
                errors=report['task_macro']['errors'], finished_unix=time.time()))
     if args.skip_audit:
-        write_json(out / 'audit_skipped_user_request.json', dict(
-            audit_status='skipped_user_request', validated=False,
+        write_json(out / 'audit_skipped.json', dict(
+            audit_status='skipped', validated=False,
             reason='Explicit --skip-audit; source checks and original task/request logs retained',
             inference_rerun=False))
     else:

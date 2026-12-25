@@ -1,5 +1,6 @@
 """Native response parsing and real backend sampling stay aligned across arms."""
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -9,10 +10,7 @@ from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-# Reuse the actual frozen HTTP sampling schema; no model service is started.
-SNAPSHOT = ROOT.parent / 'gameworld-harness-rt-official/results/harness_rt_parallel_preparation/livestar_snapshot'
-sys.path.insert(0, str(SNAPSHOT / 'inference'))
-sys.path.insert(0, str(SNAPSHOT))
+CHECKPOINT = Path(os.environ.get('LIVEDRAFT_TEST_QWEN3VL_MODEL', '/nonexistent-livedraft-model'))
 
 from agents.mm_agents.qwen_common.local import QwenLocalAgent, QwenLocalConfig
 from backends.vllm_http import SamplingParams, sampling_to_dict
@@ -90,6 +88,7 @@ class NativeContractTests(unittest.TestCase):
         engine._run.assert_not_called()
 
 
+@unittest.skipUnless((CHECKPOINT / 'config.json').is_file(), 'local Qwen3-VL checkpoint unavailable')
 class NativePromptTests(unittest.TestCase):
     """CPU integration: official processor, native payload and real wire builder."""
 
@@ -98,8 +97,7 @@ class NativePromptTests(unittest.TestCase):
         from transformers import AutoProcessor
         from backends.qwen3vl_prompt import TokenizerShim
         from PIL import Image
-        cls.processor = AutoProcessor.from_pretrained(
-            ROOT.parent / 'models/qwen3-vl-8b-instruct', local_files_only=True)
+        cls.processor = AutoProcessor.from_pretrained(CHECKPOINT, local_files_only=True)
         cls.tokenizer = TokenizerShim(cls.processor)
         cls.tmp = tempfile.TemporaryDirectory()
         cls.addClassCleanup(cls.tmp.cleanup)
@@ -162,19 +160,6 @@ class NativePromptTests(unittest.TestCase):
         self.assertEqual(result['text'], response_text)
         self.assertEqual(parse_action(result['text']), {'tool_name': 'move_left', 'arguments': {}})
         engine.transport.generate.assert_called_once()
-
-    def test_all_official_tasks_share_the_exact_native_system_message(self):
-        import yaml
-        from catalog import build_runtime_config
-        suite = yaml.safe_load((ROOT / 'benchmark/suites/harness_rt_stream_action_tuned_dev20_allvariants_60s.yaml').read_text())
-        self.assertEqual(len(suite['cases']), 100)
-        for case in suite['cases']:
-            cfg = build_runtime_config(f'{case["game"]}+{case["task"]}+{suite["model"]}')
-            system = self.native_request(cfg)['messages'][0]
-            for mode in ('history', 'feedback', 'predictive', 'stateful', 'grounded'):
-                with self.subTest(task=case['task'], mode=mode):
-                    self.assertEqual({'role': 'system', 'content': action_prompt(cfg, mode)}, system)
-                    self.assertNotIn('# Output Format', action_context(cfg, mode))
 
     def test_history_and_task_rules_do_not_leak_into_other_requests(self):
         engine = self.engine()

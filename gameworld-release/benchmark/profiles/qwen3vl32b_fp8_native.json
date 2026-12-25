@@ -7,7 +7,6 @@
   "max_tokens": 2048,
   "memory_rounds": 2,
   "thinking": false,
-  "seed": 7,
   "wall_deadline": null,
   "source": "integrations/native"
 }

@@ -116,22 +116,10 @@ _FRAME_MARKER_LINE = re.compile(r"^Frame-\d+: <image>$")
 def normalize_birth_question(question, video_id):
     """Keep exactly one frame marker in the birth question.
 
-    Exactly 1 of the 200 eval videos (id TE7Uqt72a90, index 4 in
-    RNG_task_eval.jsonl) has conversations[0]["value"] ending with two frame
-    markers ("Frame-1: <image>\\nFrame-2: <image>\\n") instead of one. Both
-    backends' marker-substitution assumes one marker per frame actually
-    supplied at that step (one frame, at i == 0's batch_frame == 1), and
-    LiveStar's rfind-based substitution tolerates the mismatch silently and
-    wrongly -- the first marker survives into the prompt as literal text
-    rather than being replaced with image tokens -- while the Qwen adapter
-    refuses it loudly. Neither is what should happen; drop any frame-marker
-    line beyond the first instead. The dropped frame is not lost: the
-    streaming loop presents it normally at its own step. Driver-level data
-    normalisation, not a backend quirk -- applied identically regardless of
-    --backend.
-
-    This changes what the model sees on that one video, so a committed
-    200-video aggregate that includes it needs re-running to match.
+    Each step supplies one frame, so a question that ends with more than one
+    "Frame-N: <image>" line is trimmed to the first. The dropped frame is not
+    lost: the streaming loop presents it at its own step. Applied to every
+    backend.
     """
     lines = question.split("\n")
     kept, dropped, seen_marker = [], [], False
@@ -163,11 +151,8 @@ def online_inference_evaluate(backend, args):
     samples = read_samples(args.eval_file, args.limit, read_video_ids(args.video_ids))
     timer = FrameTimer(args.timing)
     speed = SpeedMeter(args.out_dir, args.timing)
-    # Written on the first video this run actually processes, not the first
-    # one enumerated: under --resume, sample 0 is typically already `seen`
-    # and `continue`s before a frame is ever loaded, so gating on vi == 0
-    # would skip the write on every resumed run -- exactly the runs that
-    # produce the 200-video arms this file exists to distinguish on disk.
+    # Written on the first video this run actually processes: under --resume,
+    # sample 0 is typically already `seen`.
     wrote_run_config = False
 
     with torch.no_grad():

@@ -159,7 +159,7 @@ class PostActionTests(unittest.IsolatedAsyncioTestCase):
                 reference_mode='full_wait_self_check', excluded_token_ids=[22, 99],
                 memory_mode='native_recent', observation_mode='action_complete'))))
         row = analyze_record(dict(harness='livestar-wait-gate', game='29_tetris', task='29_01',
-            seed=7, status='completed', output=str(self.root)), self.root)
+            seed=0, status='completed', output=str(self.root)), self.root)
         self.assertEqual(row['violations'], [])
         previous = self.rows('async_actions')[0]
         def early_frame(name):
@@ -182,32 +182,11 @@ class PostActionTests(unittest.IsolatedAsyncioTestCase):
         # Verify full analyzer integration, not just direct audit invocation.
         (self.root/'captures.jsonl').write_text(''.join(json.dumps(r)+'\n' for r in early_frame('captures.jsonl')))
         row = analyze_record(dict(harness='livestar-wait-gate', game='29_tetris', task='29_01',
-            seed=7, status='completed', output=str(self.root)), self.root)
+            seed=0, status='completed', output=str(self.root)), self.root)
         self.assertIn('post_action_evidence_before_completion', row['violations'])
 
 
 class PostActionEntryTests(unittest.TestCase):
-    def test_profile_suite_and_cli_select_new_mode_without_changing_other_parameters(self):
-        import yaml
-        from run_harness_rt import parser
-        root = Path(__file__).resolve().parents[2]
-        old = json.loads((root/'benchmark/policy_profiles/general_livestar_full_wait_selfcheck_native_recent2_lookup4_nothinking.json').read_text())
-        new = json.loads((root/'benchmark/policy_profiles/general_livestar_full_wait_selfcheck_native_recent2_post_action_lookup4_nothinking.json').read_text())
-        suite = yaml.safe_load((root/'benchmark/suites/harness_rt_qwen35_9b_full_wait_native_recent_post_action_40_s7.yaml').read_text())
-        self.assertEqual(new['parameters'], dict(old['parameters'], wait_observation_mode='action_complete'))
-        self.assertEqual(len(suite['cases']), 40)
-        self.assertEqual(len({c['game'] for c in suite['cases']}), 36)
-        self.assertEqual(suite['parameters']['policy_profile'], new['id'])
-        self.assertEqual(suite['policy_name'], new['name'])
-        argv = ['--config', '29_tetris+29_01+qwen3.5-9b', '--seed', '7', '--out-dir', '/tmp/not-launched']
-        for key, value in suite['parameters'].items():
-            argv.append('--'+key.replace('_', '-'))
-            if not isinstance(value, bool):
-                argv.append(str(value))
-        args = parser().parse_args(argv)
-        for key, value in new['parameters'].items():
-            self.assertEqual(getattr(args, key), value)
-
     def test_entrypoint_records_serial_scheduling_and_gate_audit_mode(self):
         from contextlib import nullcontext
         from dataclasses import make_dataclass
@@ -229,7 +208,7 @@ class PostActionEntryTests(unittest.TestCase):
                 patch('backends.vllm_http.experiment', side_effect=lambda *a, **k: nullcontext()), \
                 patch.object(runner, 'RealtimeSupervisor', return_value=NS(run=AsyncMock(return_value=dict(error=None)))):
             args = runner.parser().parse_args(['--config', '29_tetris+29_01+qwen3.5-9b',
-                '--harness', 'livestar-wait-gate', '--seed', '7', '--out-dir', tmp,
+                '--harness', 'livestar-wait-gate', '--seed', '0', '--out-dir', tmp,
                 '--served-model', 'gameworld-qwen35-9b', '--ours-memory-mode', 'native_recent',
                 '--wait-reference-mode', 'full_wait_self_check', '--wait-observation-mode', 'action_complete'])
             self.assertEqual(runner.run_once(args, (engine, NS(), config)), 0)

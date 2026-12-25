@@ -115,7 +115,7 @@ class PolicyTests(unittest.IsolatedAsyncioTestCase):
         Image.new('RGB', (16, 16)).save(self.path)
         model_key = getattr(self, 'model_key', 'qwen3.5-9b')
         args = parser().parse_args(['--config', f'29_tetris+29_01+{model_key}', '--harness',
-            'livestar-ours-game', '--seed', '7', '--out-dir', str(self.root), '--wall-budget-sec', '0',
+            'livestar-ours-game', '--seed', '0', '--out-dir', str(self.root), '--wall-budget-sec', '0',
             '--action-budget', '3', '--action-gate-poll-sec', '.005', '--max-evidence-age-sec', '0'])
         engine = NS(tokenizer=Tokenizer(), answer_policy=NS(eos_token_ids=[99]),
             server_info=dict(capabilities=dict(top1_gated_generate_v1=True)),
@@ -284,7 +284,7 @@ class PolicyTests(unittest.IsolatedAsyncioTestCase):
             args=dict(wall_budget_sec=0, max_evidence_age_sec=0, actor_max_tokens=2048),
             native_draft=dict(full_response_reuse=False), action_gate=dict(theta=1))))
         row = analyze_record(dict(harness='livestar-ours-game', game='29_tetris', task='29_01',
-            seed=7, status='completed', output=str(self.root)), self.root)
+            seed=0, status='completed', output=str(self.root)), self.root)
         self.assertEqual(row['violations'], [])
         self.assertEqual(row['ours_game_generations_by_trigger'],
             dict(bootstrap=1, nll_gate=2, action_completion=0, decision_retry=0))

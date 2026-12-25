@@ -27,7 +27,7 @@ class ReleaseContracts(unittest.TestCase):
                 continue
             with self.subTest(profile=path.name):
                 profile = experiment_config.read_config(path)
-                task = campaigns.TaskKey("game", "task", 7)
+                task = campaigns.TaskKey("game", "task", 0)
                 resources = experiment_config.ResourcePaths(
                     pathlib.Path("/models"),
                     pathlib.Path("/games"),
@@ -88,7 +88,7 @@ class ReleaseContracts(unittest.TestCase):
             model_capabilities.get_model("unknown")
 
     def test_fifo_and_exclusive_lease(self) -> None:
-        keys = [campaigns.TaskKey("g", str(i), 7) for i in range(3)]
+        keys = [campaigns.TaskKey("g", str(i), 0) for i in range(3)]
         pool = campaigns.TaskPool(keys, keys[:1])
         self.assertEqual(
             [pool.claim(), pool.claim(), pool.claim()], [keys[1], keys[2], None]
@@ -111,7 +111,7 @@ class ReleaseContracts(unittest.TestCase):
             dict(
                 game="g",
                 task=str(i),
-                seed=7,
+                seed=0,
                 processed_frames=10,
                 summary=dict(
                     success=i == 0,

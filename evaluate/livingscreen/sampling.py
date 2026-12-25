@@ -72,24 +72,13 @@ def validate_nonthinking_response(response):
 
 
 def thinking_matches(protocol, payload):
-    version = protocol.get('thinking_protocol')
-    if version is None:
-        # Historical requests really enabled thinking; do not relabel them.
-        return payload.get('chat_template_kwargs') == {'enable_thinking': True}
-    return (version == THINKING_PROTOCOL
-            and all(protocol.get(k) == v for k, v in nonthinking_protocol().items())
+    return (all(protocol.get(k) == v for k, v in nonthinking_protocol().items())
             and payload.get('chat_template_kwargs', {}).get('enable_thinking') is False
             and 'reasoning_effort' not in payload
             and payload['messages'] == nonthinking_messages(payload['messages']))
 
 
-def audit_messages(protocol, messages):
-    return nonthinking_messages(messages) if protocol.get('thinking_protocol') else messages
-
-
-def response_thinking_matches(protocol, response):
-    if not protocol.get('thinking_protocol'):
-        return True
+def response_thinking_matches(response):
     try:
         validate_nonthinking_response(response)
     except ValueError:
@@ -97,11 +86,13 @@ def response_thinking_matches(protocol, response):
     return True
 
 
-def greedy_sampling(seed=0):
-    if type(seed) is not int or seed != 0:
-        raise ValueError('LivingScreen greedy evaluations require seed=0')
-    return dict(temperature=0, top_p=1, top_k=-1, seed=0,
-                presence_penalty=0.0, repetition_penalty=1.0)
+def greedy_sampling(seed=None):
+    """Greedy decoding settings; a seed is sent only when the user sets one."""
+    sampling = dict(temperature=0, top_p=1, top_k=-1,
+                    presence_penalty=0.0, repetition_penalty=1.0)
+    if seed is not None:
+        sampling['seed'] = seed
+    return sampling
 
 
 def validate_greedy_request(payload):
@@ -111,26 +102,7 @@ def validate_greedy_request(payload):
         raise ValueError('Non-greedy LivingScreen request fields: ' + ', '.join(mismatched))
 
 
-def sampling_matches(protocol, payload, score=False, summary=False):
-    """Audit new requests strictly while retaining historical trace readability."""
-    version = protocol.get('sampling_protocol')
-    if version == SAMPLING_PROTOCOL:
-        expected = greedy_sampling()
-        if any(protocol.get(k) != v for k, v in expected.items()):
-            return False
-    elif version in ('livingscreen_greedy_v1', 'livingscreen_greedy_v2'):
-        expected = dict(greedy_sampling(),
-                        presence_penalty=1.5 if version == 'livingscreen_greedy_v2' else 0.0)
-        if any(protocol.get(k) != v for k, v in expected.items()):
-            return False
-    elif version is None:
-        # Historical outer direct-actor summaries recorded temperature only.
-        expected = dict(temperature=.6, top_p=.95, top_k=20,
-                        seed=protocol['seed'], presence_penalty=0, repetition_penalty=1)
-        if summary:
-            expected = dict(temperature=.6)
-    else:
-        return False
-    if score:
-        expected.update(temperature=0, top_p=1, top_k=-1)
-    return all(payload.get(k) == v for k, v in expected.items())
+def sampling_matches(protocol, payload):
+    return (protocol.get('sampling_protocol') == SAMPLING_PROTOCOL
+            and all(protocol.get(k) == v and payload.get(k) == v
+                    for k, v in greedy_sampling().items()))

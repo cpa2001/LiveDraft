@@ -1,6 +1,6 @@
 """Budget-forced CoT transfer: partial thinking is usable without JSON planning.
 
-User-directed protocol, 2026-09-05. A tick pause retains request state; reaching
+A tick pause retains request state; reaching
 its cumulative token cap freezes text. At fire, a current-epoch, unexpired text
 prefix can be forcibly closed and re-prefilled after the latest visual evidence.
 """

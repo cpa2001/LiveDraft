@@ -161,7 +161,7 @@ class StreamingSession:
         self.verify_kv = None
         self.verify_ids = None
         self.recall_by_clip = {}
-        # Design B: the recall block a caption carries for its whole life. It
+        # The recall block a caption carries for its whole life. It
         # is retrieved once, when the caption is born, so the gate's reference
         # and every later score sit under the same context.
         self.active_recall = None
@@ -1361,11 +1361,6 @@ class StreamingSession:
             self.stm.start_clip()
             self.stm.add_frame(t=0, score=0.0, n_tokens=self.backend.tokens_per_frame)
             caption = self._speak(0, None, anticipation)
-        # Pre-existing bug, not stage-2 related: 7f23f56 dropped _account's
-        # second (forced-prefix) parameter and fixed _step_frame's call site
-        # but missed this one, the only other caller. Any --pro run hit this
-        # unconditionally at frame 0, on every backend -- found running this
-        # task's A4 verification.
         self._account(caption)
         self.stm.clips[-1].caption = caption
         self._remember_anticipation(anticipation)
@@ -1406,7 +1401,7 @@ class StreamingSession:
             recall = None
             memory = self.config.memory
             if self.config.gate.recall_in_context:
-                # Design B: already retrieved, when this caption was born.
+                # Already retrieved, when this caption was born.
                 recall = self.active_recall
                 if recall:
                     self.stats.retrieval += 1

@@ -49,14 +49,13 @@ def archive_media(value, root):
 
 class NativeChat:
     def __init__(self, base_url, model, context, response_types, max_tokens=512,
-                 seed=0, timeout=600, session=None, video_format='mp4'):
+                 seed=None, timeout=600, session=None, video_format='mp4'):
         self.url = base_url.rstrip('/') + '/chat/completions'
         self.model = model
         self.context = context
         self.types = response_types
         self.max_tokens = max_tokens
         self.seed = seed
-        greedy_sampling(seed)
         self.timeout = timeout
         self.session = session or requests.Session()
         self.session.trust_env = False

@@ -189,7 +189,7 @@ class SharedIntentTests(unittest.IsolatedAsyncioTestCase):
             self.rows('intent_gate_checks'),self.rows('intent_gate_admissions'),2048),[])
 
     async def test_partial_campaign_audit_handles_unstarted_tasks_and_missing_metadata(self):
-        record=dict(run_id='unstarted',game='29_tetris',task='29_01',seed=7,
+        record=dict(run_id='unstarted',game='29_tetris',task='29_01',seed=0,
             harness='livestar-intent-shared-async',status='pending')
         self.assertEqual(analyze_record(record,self.root)['violations'],[])
         record['status']='error'

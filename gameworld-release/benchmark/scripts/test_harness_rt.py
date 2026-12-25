@@ -52,7 +52,7 @@ class RealtimeTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as tmp:
             cfg = build_runtime_config("10_doodle-jump+10_01+qwen3-vl-8b-instruct")
             args = parser().parse_args(["--config", "10_doodle-jump+10_01+qwen3-vl-8b-instruct",
-                "--harness", "livestar-gated", "--seed", "7", "--out-dir", tmp])
+                "--harness", "livestar-gated", "--seed", "0", "--out-dir", tmp])
             supervisor = RealtimeSupervisor(cfg, args)
             with patch("runtime.harnesses.livestar_rt.make_session") as make_session:
                 LiveStarPolicy(supervisor, supervisor.make_client(0), 0)

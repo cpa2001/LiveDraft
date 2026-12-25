@@ -1,19 +1,12 @@
 """Score an online RNG prediction file against the OmniStar-RNG ground truth.
 
-Runs the matcher in `eval_infer_result.py` (whose __main__ ships with placeholder
-paths and a missing comma), and additionally recomputes TimDiff the other way,
-because two incompatible definitions are in circulation:
+TimDiff is reported under two definitions:
 
   first_match  TimDiff_i = (first response in clip i).t - t_start,i
   cumulative   TimDiff_i = sum over ALL responses in clip i of (t_resp - t_start,i)
 
-With ~2 responses per clip the cumulative value is roughly twice the first_match
-one, so a TimDiff quoted without saying which is unreadable. Both are reported.
-The JSON keys predate this naming: `TimDiff_released` is first_match and
-`TimDiff_paper` is cumulative. They are not renamed because every arm already on
-disk carries them.
-
-TimRedun and TimCover are identical under both definitions.
+In the output, `TimDiff_released` is first_match and `TimDiff_paper` is
+cumulative. TimRedun and TimCover are identical under both.
 
     python -m evaluate.omnistar.score_rng --pred eval_result/<run>/online_eval_result.jsonl
 """
@@ -39,8 +32,7 @@ def paper_metrics(pred_path, gt_path, timestamp="start"):
 
     `timestamp` picks which end of a revised utterance is scored: "start" is
     when the line first appeared on screen, "final" is when its last rewrite
-    landed. A row with no `utterances` key predates the revise mechanism and
-    reads identically under both, so today's numbers do not move.
+    landed. A row with no `utterances` key reads identically under both.
     """
     if timestamp not in ("start", "final"):
         raise ValueError("timestamp must be 'start' or 'final', got %r" % (timestamp,))

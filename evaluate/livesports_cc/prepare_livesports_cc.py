@@ -311,10 +311,10 @@ def prepare_full(args) -> dict:
             raise ProtocolError("event %s has no frames" % event.key)
 
     smoke = select_subset_keys(
-        events, classes, name="smoke8", size=min(8, len(events)), seed=args.seed
+        events, classes, name="smoke8", size=min(8, len(events))
     )
     dev = select_subset_keys(
-        events, classes, name="dev100", size=min(100, len(events)), seed=args.seed
+        events, classes, name="dev100", size=min(100, len(events))
     )
     full = [event.key for event in events]
     for name, keys in (("smoke8", smoke), ("dev100", dev), ("full1702", full)):
@@ -331,7 +331,6 @@ def prepare_full(args) -> dict:
         "baseline": str(Path(args.baseline).resolve()),
         "fps": args.fps,
         "playback_rate": args.playback_rate,
-        "seed": args.seed,
         "workers": args.workers,
         "n_events": len(events),
         "n_videos": len(grouped),
@@ -367,7 +366,6 @@ def main():
     parser.add_argument("--fps", type=float, default=1.0)
     parser.add_argument("--playback-rate", type=float, default=1.0)
     parser.add_argument("--workers", type=int, default=4)
-    parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--out-dir", default=None)
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()

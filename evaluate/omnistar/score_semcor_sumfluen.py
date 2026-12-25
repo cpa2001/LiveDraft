@@ -1,7 +1,7 @@
 """GPT-4o judge for the OmniStar SemCor / SumFluen metrics.
 
-Both prompts are transcribed verbatim from the LiveStar appendix
-(`paper/livestar/Section/7_appendix.tex`, section "Prompt").
+Both prompts are transcribed verbatim from the appendix of the LiveStar
+paper (section "Prompt").
 
 Credentials come from a `.env` at the repo root (or --env):
 
@@ -244,7 +244,7 @@ PROXY_VARS = ["ALL_PROXY", "all_proxy", "HTTP_PROXY", "http_proxy",
 
 
 def drop_proxy_env():
-    """This box exports a SOCKS proxy that black-holes the judge endpoint.
+    """Reach the judge endpoint directly.
     Set JUDGE_USE_PROXY=1 in .env to keep the proxy instead."""
     dropped = [v for v in PROXY_VARS if os.environ.pop(v, None)]
     return dropped
@@ -378,12 +378,7 @@ def main():
         with cache_lock:
             cache[key] = scores
             with open(cache_path, "a", encoding="utf-8") as f:
-                # The raw response is kept, not just the parsed scores. Without it
-                # a scoring shift cannot be diagnosed after the fact -- which is
-                # exactly what happened once: two passes over identical text, same
-                # model name, same temperature=0.0, gave means 0.87 apart, and
-                # there was nothing on disk to say what had differed. `served_by`
-                # and `sent_temperature` are recorded for the same reason.
+                # Keep the raw response, not just the parsed scores.
                 f.write(json.dumps({"key": key, "scores": scores,
                                     "raw": raw,
                                     "model": judge.model,

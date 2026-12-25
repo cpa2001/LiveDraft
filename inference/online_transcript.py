@@ -11,15 +11,15 @@ Every fire carries its kind, decided by the session when it generated the text:
   is regenerated from the previous caption's first ``locate_j`` tokens
   (historical ``--revise-min-frac``); the new text replaces the previous caption.
 
-The online WM/SC/SFA/token-revise routes were retired in the LiveDraft
-refactor. These event types and fold semantics remain available
-for archived records; ordinary sessions now emit birth/commit only.
+Sessions emit birth and commit events. Online revision (``public-clip``) is
+recorded per fire as ``public_line_id`` and ``public_revision`` instead, see
+:mod:`public_history_session`; the ``revise`` kind is read from older records.
 
 ``fires`` keeps every delivered event (Tim* reads all of them); ``fold`` gives
 the lines a viewer is left with once each revise has replaced its line.
 
 This module handles the online fire lifecycle and viewer-facing transcript.
-The paper's acceptance-ratio Revise method lives in :mod:`revise`.
+The paper's Revise rule (normalized prefix agreement) lives in :mod:`revise`.
 """
 
 from dataclasses import dataclass

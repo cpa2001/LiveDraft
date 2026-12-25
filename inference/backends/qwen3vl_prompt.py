@@ -176,15 +176,9 @@ def _content_items(text):
     return items
 
 
-#: Qwen is trained with a system turn present, so running it without one is
-#: off-distribution -- and that, not the extra turn, is the unfair comparison.
-#: This checkpoint's chat_template.json will not supply a default (unlike
-#: Qwen2/2.5-VL's, whose templates injected this same sentence), so the caller
-#: has to. LiveStar's side carries its own template-supplied system message
-#: (conversation.py's InternVL identity string), so neither backbone is being
-#: given something the other's convention denies it; the two system texts
-#: differ because the two checkpoints' conventions differ, and that asymmetry
-#: is disclosed rather than papered over.
+#: Qwen is trained with a system turn, and this checkpoint's chat template does
+#: not supply a default, so the caller does. LiveStar uses the system message of
+#: its own template (conversation.py).
 SYSTEM_PROMPT = "You are a helpful assistant."
 
 

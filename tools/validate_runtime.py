@@ -73,7 +73,6 @@ def run(args: argparse.Namespace) -> dict:
         "model": str(model),
         "trust_remote_code": True,
         "dtype": "auto",
-        "seed": 7,
         "tensor_parallel_size": 1,
         "max_model_len": 3072,
         "max_num_seqs": 1,

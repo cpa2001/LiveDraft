@@ -1,6 +1,5 @@
 """Grounded decisions stay causal and never recycle their own visual claims."""
 import json
-import os
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -9,8 +8,6 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(Path(os.environ.get('LIVESTAR_ROOT', ROOT.parent /
-    'gameworld-harness-rt-official/results/harness_rt_parallel_preparation/livestar_snapshot'))))
 
 from runtime.harnesses.stream_action import make_action_session, parse_action
 

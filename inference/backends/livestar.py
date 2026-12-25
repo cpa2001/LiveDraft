@@ -1,8 +1,7 @@
 """LiveStar-8B behind the backend contract.
 
 A passthrough. Every expression is lifted verbatim from the call site it
-replaces, so --backend livestar reproduces the readings already committed
-under eval_result/.
+replaces, so --backend livestar keeps the original behavior.
 
 `opener` is the one seam this module needs: the two eval drivers used to wrap
 their own Image.open(...).convert("RGB") in eval_io._retry so a transient NFS

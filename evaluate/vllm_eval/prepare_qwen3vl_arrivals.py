@@ -16,9 +16,16 @@ import sys
 
 from evaluate import REPO_ROOT as ROOT
 from streaming_arrival import FrameArrival, load_manifest, select_causal_frames
-from evaluate.vllm_eval.audit_qwen3vl_frame_times import digest
 from evaluate.common.eval_io import read_samples, read_video_ids
 from evaluate.common import paths
+
+
+def digest(path):
+    value = hashlib.sha256()
+    with Path(path).open("rb") as stream:
+        for block in iter(lambda: stream.read(8 * 1024 * 1024), b""):
+            value.update(block)
+    return value.hexdigest()
 
 
 def source_end_seconds(stream, info, pts, start):
@@ -101,7 +108,7 @@ def prepare_video(sample, data_root, out_root, rates, playback_rate):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--data-root", default=str(paths.OMNISTAR_ROOT))
-    p.add_argument("--video-ids", default=str(paths.RESULTS_ROOT / "inputs" / "subsets" / "latency10.txt"))
+    p.add_argument("--video-ids", required=True)
     p.add_argument("--fps", nargs="+", type=float, default=[0.5, 1.0, 2.0])
     p.add_argument("--playback-rate", type=float, default=1.0)
     p.add_argument("--workers", type=int, default=4)

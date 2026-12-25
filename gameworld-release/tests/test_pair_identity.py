@@ -9,7 +9,7 @@ def test_paired_identity_and_infrastructure() -> None:
     row = dict(
         game="g",
         task="t",
-        seed=7,
+        seed=0,
         model_id="m",
         theta=0.1,
         processed_frames=5,

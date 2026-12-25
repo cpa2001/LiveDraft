@@ -246,7 +246,7 @@ class CompletedHistoryTests(unittest.IsolatedAsyncioTestCase):
                 reference_mode='full_wait_self_check', excluded_token_ids=[22, 99],
                 memory_mode='native_recent', native_history_layout='inline_action_history', observation_mode='action_complete', history_update='completed_decisions'))))
         row = analyze_record(dict(harness='livestar-wait-gate', game='29_tetris', task='29_01',
-            seed=7, status='completed', output=str(self.root)), self.root)
+            seed=0, status='completed', output=str(self.root)), self.root)
         self.assertEqual(row['violations'], [])
         cases = [
             ('ours_history.jsonl', lambda rows: rows[1:], 'native_completed_missing_history_acceptance'),

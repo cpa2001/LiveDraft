@@ -22,7 +22,7 @@ from .watch_media import render_watch_media
 from .watch_memory import LatestWatchPolicy, WatchFrameMemory, project_watch_memory
 
 
-# User-selected fixed operating point; not a calibrated GUI action threshold.
+# Default operating point.
 DEFAULT_ACTION_THETA = 2.0
 DEFAULT_HISTORY_POLICY = 'latest_watch_stm'
 

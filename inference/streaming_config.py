@@ -141,16 +141,13 @@ def add_backend_arguments(parser):
                               "livestar_vllm"),
         default="livestar",
         help="which backbone runs behind the unchanged SVeD gate. livestar is "
-             "the default and reproduces every reading under eval_result/. "
+             "the default. "
              "qwen35, internvl35 and livestar_vllm (LiveStar-8B served by vllm, "
              "integrations/vllm_livestar_model) are the vLLM HTTP path only.")
     parser.add_argument(
         "--max-pixels", type=int, default=DEFAULT_MAX_PIXELS,
         help="qwen3vl only: per-frame pixel budget handed to smart_resize, "
-             "which preserves each frame's native aspect ratio. The default "
-             "262144 puts 196 of the 200 eval videos on exactly 252 tokens per "
-             "frame; the processor default instead lets a video's source "
-             "resolution swing tokens/frame between 880 and 2040.")
+             "which preserves each frame's native aspect ratio.")
     parser.add_argument(
         "--tokens-per-frame", type=int, default=None,
         help="internvl3 only: visual tokens each frame contributes. Default "

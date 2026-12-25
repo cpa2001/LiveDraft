@@ -244,7 +244,7 @@ def watch_video_input(messages, observation):
 
 
 class ActionBackend:
-    def __init__(self, base_url, model, tokenizer, max_tokens=512, seed=0,
+    def __init__(self, base_url, model, tokenizer, max_tokens=512, seed=None,
                  session=None, timeout=600, state_policy=False, temporal=False, gate_kind='action',
                  state_policy_version=POLICY_VERSION, observation_style='detailed',
                  native_decisions=False, tool_dialect='hermes', watch_transport='images',
@@ -252,7 +252,6 @@ class ActionBackend:
         self.url = base_url.rstrip('/') + '/chat/completions'
         self.model, self.tokenizer = model, tokenizer
         self.max_tokens, self.seed, self.timeout = max_tokens, seed, timeout
-        greedy_sampling(seed)
         self.session = session or requests.Session()
         self.session.trust_env = False
         self.records = []

@@ -1,15 +1,14 @@
-"""Paper Revise policy and temporal evidence fold.
+"""Revise policy and temporal evidence fold.
 
 Revise decides whether an evidenced fire appends an utterance or rewrites the
 last one using the whole-candidate prefix ratio.
 
-Pure Python, zero IO, no torch. The vLLM driver records temporal evidence
-and the offline derive_revise CLI applies this fold without feeding its
-view back into streaming state.
+Pure Python, zero IO, no torch. The vLLM driver records temporal evidence.
+``public_history_session`` applies the rule online; the offline derive_revise
+CLI applies this fold without feeding its view back into streaming state.
 
 Only verified temporal generations supply the whole-candidate prefix ratio.
-Ordinary/fallback requests have no ratio and append. Native vLLM evidence is
-labelled separately from historical HF gate-forward fusion.
+Ordinary/fallback requests have no ratio and append.
 """
 
 import math
@@ -78,9 +77,9 @@ def temporal_evidence(candidate_ids, result, max_tokens):
 class FireEvent:
     """One spoken moment, before any revision fold is applied.
 
-    ``ratio`` is the speculative acceptance rate and is present if and only if
-    ``reason == SCORED``, i.e. exactly when the caption came out of the temporal
-    fusion.
+    ``ratio`` is the normalized prefix agreement LCP(y, y') / |y| between the
+    live draft and its regeneration. It is present if and only if
+    ``reason == SCORED``, i.e. exactly when the draft was used as a proposal.
     """
 
     t: float
@@ -110,7 +109,7 @@ def is_revise(event: FireEvent, ratio_threshold: Optional[float]) -> bool:
 
 
 def check_event(event: FireEvent) -> None:
-    """Reject a fire whose reason and acceptance rate disagree.
+    """Reject a fire whose reason and prefix ratio disagree.
 
     The two must agree or the fold is reading a quantity that is not there:
     a SCORED fire without a rate has nothing to compare against the threshold,
@@ -120,16 +119,16 @@ def check_event(event: FireEvent) -> None:
     if not math.isfinite(event.t) or event.t < 0:
         raise ValueError("fire timestamp must be finite and nonnegative")
     if event.ratio is not None and (not math.isfinite(event.ratio) or not 0 <= event.ratio <= 1):
-        raise ValueError("acceptance ratio must be finite and in [0, 1]")
+        raise ValueError("prefix ratio must be finite and in [0, 1]")
     if event.reason not in REASONS:
         raise ValueError("unknown fire reason: %r" % (event.reason,))
     if event.reason == SCORED and event.ratio is None:
         raise ValueError(
-            "a scored fire at t=%d carries no acceptance rate" % event.t
+            "a scored fire at t=%d carries no prefix ratio" % event.t
         )
     if event.reason != SCORED and event.ratio is not None:
         raise ValueError(
-            "a %s fire at t=%d must not carry an acceptance rate"
+            "a %s fire at t=%d must not carry a prefix ratio"
             % (event.reason, event.t)
         )
 

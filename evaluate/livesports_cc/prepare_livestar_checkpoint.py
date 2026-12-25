@@ -140,7 +140,7 @@ def main():
         "files": files,
         "methods": methods,
         "note": (
-            "remote-code/config/tokenizer/index from the CC worktree; "
+            "remote code, config, tokenizer, and index from the code source; "
             "safetensors hardlinked (or copied) from the original LiveStar weights"
         ),
     }

@@ -9,7 +9,7 @@ from pathlib import Path
 from .recorded import recorded_path
 
 from .native_model import write_json
-from .sampling import sampling_matches, thinking_matches, audit_messages, response_thinking_matches
+from .sampling import nonthinking_messages, response_thinking_matches, sampling_matches, thinking_matches
 
 
 def audit_run(root, output=None):
@@ -42,7 +42,7 @@ def audit_run(root, output=None):
             agent = official.GUIAgent(None, use_video=True, keep_reasoning=protocol.get("keep_reasoning", True),
                                       use_summary=False, keep_tool_rounds=1)
             agent.history = history[:endpoint]
-            original = audit_messages(protocol, agent._filter_messages())
+            original = nonthinking_messages(agent._filter_messages())
             expected = copy.deepcopy(original)
             if protocol.get('native_video_format') == 'internvl_frames':
                 from .internvl_native import restore_media, video_messages
@@ -70,12 +70,12 @@ def audit_run(root, output=None):
                     generating = inner['kind'] == 'generate'
                     check(p['tools'] == official.TOOLS and p['tool_choice'] == 'auto', tid, 'internal tools changed')
                     check(thinking_matches(protocol, p)
-                          and p['seed'] == protocol['seed'], tid, 'internal thinking/seed changed')
-                    check(sampling_matches(protocol, p, score=not generating)
+                          and p.get('seed') == protocol.get('seed'), tid, 'internal thinking/seed changed')
+                    check(sampling_matches(protocol, p)
                           and p['max_tokens'] == (protocol['max_tokens'] if generating else 1),
                           tid, 'internal actor sampling changed')
                     if generating and 'response' in inner and not inner.get('error'):
-                        check(response_thinking_matches(protocol, inner['response']), tid, 'unexpected reasoning output')
+                        check(response_thinking_matches(inner['response']), tid, 'unexpected reasoning output')
                     if not generating:
                         check(p['prompt_logprobs'] == 0 and p['add_generation_prompt'] is False,
                               tid, 'action score was not teacher forced')
@@ -126,7 +126,7 @@ def audit_run(root, output=None):
                         if inner['kind'] != 'generate':
                             check(previous is not None, tid, 'gate without pending candidate')
                             prefix.append(candidate_message(previous))
-                        prefix = audit_messages(protocol, prefix)
+                        prefix = nonthinking_messages(prefix)
                         check(inner['request']['messages'] == archive_media(prefix, directory), tid, 'internal actor request violated causal media/history')
                         check(inner['request']['tools'] == official.TOOLS, tid, 'internal tool schema changed')
                         if inner['kind'] == 'generate' and not inner.get('error'):
@@ -155,12 +155,12 @@ def audit_run(root, output=None):
             payload = request['request']
             check(payload['messages'] == expected, tid, 'actor transport changed expected messages')
             check(payload['tools'] == official.TOOLS, tid, 'tool schema changed')
-            check(sampling_matches(protocol, payload, summary=True)
+            check(sampling_matches(protocol, payload)
                   and payload['max_tokens'] == protocol['max_tokens'], tid, 'actor sampling changed')
             if not direct:
                 check(thinking_matches(protocol, payload), tid, 'actor thinking policy changed')
                 if 'response' in request and not request.get('error'):
-                    check(response_thinking_matches(protocol, request['response']), tid, 'unexpected reasoning output')
+                    check(response_thinking_matches(request['response']), tid, 'unexpected reasoning output')
             checked += 1
         for f in directory.glob('observer/*/summary.json'):
             summary = json.loads(f.read_text())

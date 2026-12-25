@@ -7,7 +7,6 @@ name = "livedraft"
 version = "0.1.0"
 description = "LiveDraft: Speculative Revision for Streaming Vision-Language Inference"
 readme = "README.md"
-authors = [{ name = "Pengan Chen" }, { name = "Kaisheng Zheng" }]
 license = { file = "LICENSE" }
 requires-python = ">=3.10"
 dependencies = [
@@ -32,6 +31,7 @@ dev = ["pytest>=8", "pytest-subtests", "build", "black", "pylint"]
 
 [project.urls]
 Repository = "https://github.com/cpa2001/LiveDraft"
+Paper = "https://arxiv.org/abs/2612.40183"
 
 [project.scripts]
 livedraft-vllm = "evaluate.vllm_eval.eval_qwen3vl_vllm:main"

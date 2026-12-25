@@ -1,7 +1,0 @@
-system,input_fps,lambda_per_second,timcover,timredun,processing_fps,lag_seconds
-vLLM,1,0.44,0.82,1.41,2.55,0.65
-vLLM,2,0.66,0.79,1.98,2.96,1.30
-vLLM,4,0.90,0.75,2.58,3.59,6.25
-LiveDraft,1,0.38,0.83,1.13,5.32,0.30
-LiveDraft,2,0.58,0.81,1.61,5.96,0.30
-LiveDraft,4,0.77,0.82,2.10,6.92,0.37

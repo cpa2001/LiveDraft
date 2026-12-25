@@ -1,9 +1,0 @@
-benchmark,model,system,success_percent,success_std,progress_percent,fps,inference_per_task_seconds,inference_per_task_std,task_seconds,task_std,replicates
-LivingScreen,Qwen3-VL-8B,Native,33.00,0.64,,,7.11,0.40,27.01,1.32,3
-LivingScreen,Qwen3-VL-8B,LiveDraft,32.13,0.93,,,3.69,0.57,17.08,1.53,3
-LivingScreen,InternVL3-9B,Native,9.89,0.42,,,16.68,0.61,39.63,3.25,3
-LivingScreen,InternVL3-9B,LiveDraft,10.15,0.31,,,7.32,0.28,29.68,3.91,3
-GameWorld,Qwen3-VL-32B,Native,15.69,,34.87,0.81,,,428.0,,1
-GameWorld,Qwen3-VL-32B,LiveDraft,18.30,,36.45,1.51,,,380.7,,1
-GameWorld,Qwen3.5-9B,Native,15.03,,34.91,1.36,,,264.0,,1
-GameWorld,Qwen3.5-9B,LiveDraft,16.99,,36.48,2.53,,,242.4,,1

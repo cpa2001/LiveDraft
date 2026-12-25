@@ -133,7 +133,7 @@ class FullWaitTests(unittest.IsolatedAsyncioTestCase):
             action_gate=dict(theta=1, fixed_wait_token_ids=INITIAL_IDS, fixed_wait_output=WAIT_OUTPUT,
                 reference_mode='full_wait_self_check', excluded_token_ids=[22, 99]))))
         row = analyze_record(dict(harness='livestar-wait-gate', game='29_tetris', task='29_01',
-            seed=7, status='completed', output=str(self.root)), self.root)
+            seed=0, status='completed', output=str(self.root)), self.root)
         self.assertEqual(row['violations'], [])
         for field, value, expected in [
                 ('token_ids', [23], 'full_wait_reference_not_complete_generated_output'),

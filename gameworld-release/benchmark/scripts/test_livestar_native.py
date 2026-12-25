@@ -2,6 +2,7 @@
 import asyncio
 import copy
 from dataclasses import dataclass
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -11,8 +12,8 @@ from unittest.mock import patch
 from unittest.mock import Mock
 
 ROOT = Path(__file__).resolve().parents[2]
-SNAPSHOT = ROOT.parent/'gameworld-harness-rt-official/results/harness_rt_parallel_preparation/livestar_snapshot'
-sys.path[:0] = [str(ROOT), str(SNAPSHOT), str(SNAPSHOT/'inference')]
+sys.path.insert(0, str(ROOT))
+CHECKPOINT = Path(os.environ.get('LIVEDRAFT_TEST_QWEN3VL_MODEL', '/nonexistent-livedraft-model'))
 from streaming_config import GateConfig
 from runtime.harnesses.livestar_native import NativeDraftDecoder, LiveStarNativePolicy, first_changed_prefix, read_verification, thought_prefix_tokens
 
@@ -321,12 +322,13 @@ class NoReuseAuditTests(unittest.TestCase):
         self.assertIn('livestar-top1-revise', choices)
 
 
+@unittest.skipUnless((CHECKPOINT / 'config.json').is_file(), 'local Qwen3-VL checkpoint unavailable')
 class NativeTokenizerBoundaryTests(unittest.TestCase):
     def test_retained_real_tokens_cannot_parse_as_an_old_action(self):
         from transformers import AutoProcessor
         from backends.qwen3vl_prompt import TokenizerShim
         from agents.mm_agents.qwen_common.general import QwenGeneralAgent
-        processor = AutoProcessor.from_pretrained(ROOT.parent/'models/qwen3-vl-8b-instruct', local_files_only=True)
+        processor = AutoProcessor.from_pretrained(CHECKPOINT, local_files_only=True)
         tokenizer = TokenizerShim(processor)
         action = '{"name":"wait","arguments":{}}'
         for text in (

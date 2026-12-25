@@ -9,7 +9,6 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT.parent/'gameworld-harness-rt-official/results/harness_rt_parallel_preparation/livestar_snapshot'))
 from run_harness_rt import TokenizerMetadataCache, parser
 from catalog import build_runtime_config
 from runtime.realtime_supervisor import RealtimeSupervisor

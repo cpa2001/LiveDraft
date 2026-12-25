@@ -135,9 +135,8 @@ def gate_and_locate(
 
     The case the score mask exists for: the scored span ends with the caption's
     own `<|im_end|>`, so the gate can fire on the model doubting the caption
-    should STOP there rather than on anything it says. Measured, that is 21% of
-    firings and 61% of every reusable prefix token, and it localises at the last
-    position -- handing back the whole caption as a prefix, which is an
+    should STOP there rather than on anything it says. That localises at the
+    last position and hands back the whole caption as a prefix, which is an
     instruction to keep narrating.
     """
     located = locate_top_k(

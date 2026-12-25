@@ -199,7 +199,7 @@ def resume_session(out, tag, env, workers):
                    resume_pending=len(pending))
     save(out / "judge_session.json", session)
     if pending:
-        random.Random(0).shuffle(pending)
+        random.shuffle(pending)
         judge_keys(pending, prompts, workers, cache_file, results, seeded, model=model)
     report = write_summaries(
         out, tag, session, members, identities_from_members(members), results)
@@ -276,13 +276,12 @@ def main():
         matched_videos=n_videos,
         protocol="one whole-video GT/pred pair; Content then Form; unused old dims dropped",
         aggregation="Content=(Accuracy+Completeness)/2; Form=(Fluency+Conciseness+Consistency)/3",
-        limitations=["single pass, no band", "not SemCor / SumFluen; do not subtract from old tags"],
     )
     save(out / "judge_session.json", session)
     save(out / "members.json", members)
     save(out / "prompts.json", prompts)
     keys = [key for key in prompts if not prompts[key].get("empty")]
-    random.Random(0).shuffle(keys)
+    random.shuffle(keys)
     results = dict(seeded)
     cache_file = out / ("allresp_judge_cache_" + args.tag + ".jsonl")
     with cache_file.open("x") as stream:

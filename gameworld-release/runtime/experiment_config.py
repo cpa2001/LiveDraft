@@ -39,7 +39,6 @@ class ExperimentConfig:
     output_tokens: int = 2048
     gate_stall_seconds: float = 180
     progress_stall_seconds: float = 180
-    seed: int = 7
     thinking: bool = False
 
     def validate(self) -> None:

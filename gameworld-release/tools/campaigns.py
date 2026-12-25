@@ -122,8 +122,8 @@ def ours_arguments(
 ) -> list[str]:
     """Compiles a complete Ours worker command without launching it."""
     profile.validate()
-    if profile.method != "ours" or task.seed != profile.seed:
-        raise ValueError("Ours command requires the matching method and seed")
+    if profile.method != "ours":
+        raise ValueError("Ours command requires an Ours profile")
     return [
         "--config",
         f"{task.game}+{task.task}+{profile.model_id}",

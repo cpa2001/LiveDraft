@@ -62,7 +62,7 @@ class AsyncPolicyTests(unittest.IsolatedAsyncioTestCase):
         self.path = self.root/'000001.png'
         Image.new('RGB',(16,16)).save(self.path)
         args = parser().parse_args(['--config','29_tetris+29_01+qwen3.5-9b',
-            '--harness','livestar-thought-gated-async','--seed','7','--out-dir',str(self.root),
+            '--harness','livestar-thought-gated-async','--seed','0','--out-dir',str(self.root),
             '--wall-budget-sec','0','--action-budget','3','--action-gate-poll-sec','.005'])
         cfg = build_runtime_config(args.config)
         gate = GateConfig(alpha=1.03,k=1,theta=1,exclude_special=True,num_runs=1,recall_in_context=False)

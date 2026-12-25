@@ -149,7 +149,7 @@ class InvalidHistoryTests(_Fixture):
                 reference_mode='full_wait_self_check', excluded_token_ids=[22, 99], memory_mode='native_recent'))
         (self.root/'run_config.json').write_text(json.dumps(metadata))
         run = dict(harness='livestar-wait-gate', game='29_tetris', task='29_01',
-            seed=7, status='completed', output=str(self.root))
+            seed=0, status='completed', output=str(self.root))
         self.assertEqual(analyze_record(run, self.root)['violations'], [])
         rows = self.rows('async_actions')
         rows[0]['error'] = 'cancelled_by_supervisor'

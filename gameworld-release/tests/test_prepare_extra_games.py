@@ -68,6 +68,7 @@ class PrepareExtraGamesTests(unittest.TestCase):
             _git(repo_a, "init", "-q")
             _git(repo_a, "config", "user.email", "test@example.com")
             _git(repo_a, "config", "user.name", "Test")
+            _git(repo_a, "config", "core.autocrlf", "false")
             _commit_file(repo_a, "LICENSE.md", "MIT\n", "license")
             commit_a = _commit_file(
                 repo_a, "www/index.html", "<html>base</html>\n", "init www"
@@ -79,6 +80,7 @@ class PrepareExtraGamesTests(unittest.TestCase):
             _git(repo_b, "init", "-q")
             _git(repo_b, "config", "user.email", "test@example.com")
             _git(repo_b, "config", "user.name", "Test")
+            _git(repo_b, "config", "core.autocrlf", "false")
             _commit_file(repo_b, "bundle.js.map", "{}\n", "sourcemap")
             commit_b = _commit_file(
                 repo_b, "index.html", "<html>puyo</html>\n", "init puyo"
@@ -103,11 +105,18 @@ class PrepareExtraGamesTests(unittest.TestCase):
             )
             _git(repo_b, "checkout", "-q", "--", "index.html")
 
-            (patch_dir / "a.patch").write_bytes(patch_a)
-            (patch_dir / "b.patch").write_bytes(patch_b)
+            # Write CRLF working copies while pinning canonical LF digests.
+            (patch_dir / "a.patch").write_bytes(
+                patch_a.replace(b"\n", b"\r\n")
+            )
+            (patch_dir / "b.patch").write_bytes(
+                patch_b.replace(b"\n", b"\r\n")
+            )
 
             api_bytes = b'const gameId = "__GAME_ID__";\n'
-            (patch_dir / "game_api.js.in").write_bytes(api_bytes)
+            (patch_dir / "game_api.js.in").write_bytes(
+                api_bytes.replace(b"\n", b"\r\n")
+            )
 
             jq_bytes = b"/*! jQuery v2.2.4 */\n"
             jq_path = tmp_path / "jquery-2.2.4.min.js"
@@ -205,6 +214,21 @@ class PrepareExtraGamesTests(unittest.TestCase):
                 force=True,
                 patch_root=patch_dir,
             )
+
+            # Reject tampered patch and tampered game_api.js.in
+            (patch_dir / "a.patch").write_bytes(patch_a + b"\n# tampered\n")
+            with self.assertRaises(ValueError):
+                prepare_extra_games.verify_patch(
+                    patch_dir, manifest["games"]["35_columns"]
+                )
+            (patch_dir / "a.patch").write_bytes(patch_a)
+
+            (patch_dir / "game_api.js.in").write_bytes(
+                api_bytes + b"// tampered\n"
+            )
+            with self.assertRaises(ValueError):
+                prepare_extra_games.load_game_api_template(patch_dir, manifest)
+            (patch_dir / "game_api.js.in").write_bytes(api_bytes)
 
             # Reject corrupted jquery_path
             bad_jq = tmp_path / "bad_jq.js"

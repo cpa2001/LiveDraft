@@ -2,8 +2,10 @@
 
 By default, this script checks out the pinned upstream commit recorded in
 ``integrations/runtime_patches/manifest.json`` and verifies the patch SHA256
-before applying it. Pass ``--revision <tag-or-commit>`` with ``--profile
-runtime --three-way`` to bind LiveDraft onto a newer upstream vLLM release.
+before applying it. The digest is computed on the LF canonical patch bytes so
+a Git CRLF checkout still matches the pin. Pass ``--revision <tag-or-commit>``
+with ``--profile runtime --three-way`` to bind LiveDraft onto a newer upstream
+vLLM release.
 """
 
 from __future__ import annotations
@@ -14,6 +16,7 @@ import json
 import pathlib
 import subprocess
 import sys
+import tempfile
 
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -30,6 +33,56 @@ def _load_pinned_revision() -> str:
 
 
 REVISION = _load_pinned_revision()
+
+
+def canonical_patch_bytes(data: bytes) -> bytes:
+    """Return LF patch bytes; Git may rewrite newlines on checkout."""
+    return data.replace(b"\r\n", b"\n")
+
+
+def load_verified_patch(patch: pathlib.Path, entry: dict) -> bytes:
+    """Verify ``patch`` against ``entry`` and return canonical LF bytes."""
+    if not patch.is_file():
+        raise FileNotFoundError(f"runtime patch does not exist: {patch}")
+    canonical = canonical_patch_bytes(patch.read_bytes())
+    digest = hashlib.sha256(canonical).hexdigest()
+    expected_sha = entry["patch_sha256"]
+    if digest != expected_sha:
+        raise ValueError(
+            "runtime patch does not match its manifest: "
+            f"expected sha256 {expected_sha}, got {digest}"
+        )
+    expected_bytes = entry.get("patch_bytes")
+    if expected_bytes is not None and len(canonical) != int(expected_bytes):
+        raise ValueError(
+            "runtime patch does not match its manifest: "
+            f"expected {int(expected_bytes)} bytes, got {len(canonical)}"
+        )
+    return canonical
+
+
+def apply_canonical_patch(
+    target: pathlib.Path, canonical: bytes, patch_name: str
+) -> None:
+    """Apply a verified LF patch to ``target`` with ``git apply``."""
+    canonical = canonical_patch_bytes(canonical)
+    with tempfile.TemporaryDirectory() as tmp:
+        patch_path = pathlib.Path(tmp) / patch_name
+        patch_path.write_bytes(canonical)
+        for options in (("--check",), ()):
+            subprocess.run(
+                [
+                    "git",
+                    "-C",
+                    str(target),
+                    "-c",
+                    "core.autocrlf=false",
+                    "apply",
+                    *options,
+                    str(patch_path),
+                ],
+                check=True,
+            )
 
 
 def prepare(
@@ -53,21 +106,20 @@ def prepare(
     patch = (
         None if runtime == "native" else PATCH_ROOT / "livedraft-vllm.patch"
     )
+    canonical = None
     if patch is not None:
         manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
         entry = next(
             row for row in manifest["runtimes"] if row["patch"] == patch.name
         )
-        if (
-            hashlib.sha256(patch.read_bytes()).hexdigest()
-            != entry["patch_sha256"]
-        ):
-            raise ValueError("runtime patch does not match its manifest")
+        canonical = load_verified_patch(patch, entry)
 
     subprocess.run(
         [
             "git",
             "clone",
+            "-c",
+            "core.autocrlf=false",
             "--no-local",
             "--no-hardlinks",
             "--no-checkout",
@@ -77,18 +129,27 @@ def prepare(
         check=True,
     )
     subprocess.run(
-        ["git", "-C", str(target), "checkout", "--detach", target_rev],
+        [
+            "git",
+            "-C",
+            str(target),
+            "-c",
+            "core.autocrlf=false",
+            "checkout",
+            "--detach",
+            target_rev,
+        ],
         check=True,
     )
     if patch is not None:
+        if canonical is None:
+            raise ValueError("livedraft runtime requires a verified patch")
         if profile == "full" and not three_way:
-            for options in (("--check",), ()):
-                subprocess.run(
-                    ["git", "-C", str(target), "apply", *options, str(patch)],
-                    check=True,
-                )
+            apply_canonical_patch(target, canonical, patch.name)
         else:
-            sys.path.insert(0, str(REPO_ROOT))
+            repo_str = str(REPO_ROOT)
+            if repo_str not in sys.path:
+                sys.path.insert(0, repo_str)
             from tools import vllm_compat  # pylint: disable=import-outside-toplevel
 
             vllm_compat.apply_patch(
@@ -98,6 +159,7 @@ def prepare(
                 dry_run=False,
                 patch_path=patch,
                 manifest_path=MANIFEST_PATH,
+                canonical_bytes=canonical,
             )
     print(target.resolve())
 

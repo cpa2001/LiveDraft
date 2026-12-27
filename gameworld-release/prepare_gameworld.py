@@ -8,6 +8,7 @@ import json
 import pathlib
 import shutil
 import subprocess
+import tempfile
 from typing import Any
 
 DEFAULT_REPOSITORY = "https://github.com/gameworld-project/gameworld.git"
@@ -23,25 +24,65 @@ def load_manifest(patch_root: pathlib.Path = PATCH_ROOT) -> dict[str, Any]:
     return json.loads(manifest_path.read_text(encoding="utf-8"))
 
 
-def verify_patch(
+def canonical_lf_bytes(data: bytes) -> bytes:
+    """Return LF canonical bytes; Git may rewrite newlines on checkout."""
+    return data.replace(b"\r\n", b"\n")
+
+
+def load_verified_patch(
     patch_root: pathlib.Path,
     entry: dict[str, Any],
-) -> pathlib.Path:
-    """Verify patch size and SHA256 digest against the manifest entry."""
+) -> tuple[pathlib.Path, bytes]:
+    """Verify patch size/SHA256 on LF canonical bytes and return them."""
     patch_name = entry.get("patch")
     if not isinstance(patch_name, str) or not patch_name:
         raise ValueError("Manifest mode entry is missing a patch filename")
     patch_path = patch_root / patch_name
     if not patch_path.is_file():
         raise FileNotFoundError(f"Patch file does not exist: {patch_path}")
-    data = patch_path.read_bytes()
+    data = canonical_lf_bytes(patch_path.read_bytes())
     expected_bytes = entry.get("patch_bytes")
     if expected_bytes is not None and len(data) != int(expected_bytes):
         raise ValueError("GameWorld patch byte size does not match manifest")
     digest = hashlib.sha256(data).hexdigest()
     if digest != entry.get("patch_sha256"):
         raise ValueError("GameWorld patch SHA256 does not match manifest")
+    return patch_path, data
+
+
+def verify_patch(
+    patch_root: pathlib.Path,
+    entry: dict[str, Any],
+) -> pathlib.Path:
+    """Verify patch size and SHA256 digest against the manifest entry."""
+    patch_path, _ = load_verified_patch(patch_root, entry)
     return patch_path
+
+
+def apply_canonical_patch(
+    target: pathlib.Path,
+    canonical: bytes,
+    patch_name: str,
+) -> None:
+    """Apply canonical LF patch bytes to ``target`` with ``git apply``."""
+    canonical = canonical_lf_bytes(canonical)
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_patch = pathlib.Path(tmp) / patch_name
+        tmp_patch.write_bytes(canonical)
+        for options in (("--check",), ()):
+            subprocess.run(
+                [
+                    "git",
+                    "-C",
+                    str(target),
+                    "-c",
+                    "core.autocrlf=false",
+                    "apply",
+                    *options,
+                    str(tmp_patch),
+                ],
+                check=True,
+            )
 
 
 def _validate_relative(rel: str) -> pathlib.PurePosixPath:
@@ -230,27 +271,14 @@ def prepare(
     pinned_revision = revision or str(
         manifest.get("upstream_commit", DEFAULT_REVISION)
     )
-    patch_path = verify_patch(patch_root, entry)
+    patch_path, patch_bytes = load_verified_patch(patch_root, entry)
 
     if upstream is not None:
         _checkout_from_local(upstream, target, pinned_revision)
     else:
         _checkout_from_remote(repository, branch, target, pinned_revision)
 
-    for options in (("--check",), ()):
-        subprocess.run(
-            [
-                "git",
-                "-C",
-                str(target),
-                "-c",
-                "core.autocrlf=false",
-                "apply",
-                *options,
-                str(patch_path),
-            ],
-            check=True,
-        )
+    apply_canonical_patch(target, patch_bytes, patch_path.name)
 
     _apply_overlays(release_root, target, entry)
     return target.resolve()

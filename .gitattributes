@@ -1,0 +1,3 @@
+# Unified diffs and pinned templates are hashed by SHA256 of LF canonical bytes.
+*.patch text eol=lf
+*.js.in text eol=lf

@@ -92,6 +92,7 @@ class PrepareGameWorldTests(unittest.TestCase):
             _git(origin, "init", "-q")
             _git(origin, "config", "user.email", "test@example.com")
             _git(origin, "config", "user.name", "Test")
+            _git(origin, "config", "core.autocrlf", "false")
             _commit_file(origin, "main.py", "print('main')\n", "init")
             branch = "fine-control-400-steps-202608"
             _git(origin, "checkout", "-q", "-b", branch)
@@ -118,6 +119,7 @@ class PrepareGameWorldTests(unittest.TestCase):
             work = tmp_path / "diff_work"
             work.mkdir()
             _git(work, "init", "-q")
+            _git(work, "config", "core.autocrlf", "false")
             _git(work, "fetch", "-q", str(origin), pinned)
             _git(work, "checkout", "-q", "--detach", pinned)
             (work / "agents/mm_agents/qwen3_vl_general/models.yaml").write_text(
@@ -152,8 +154,13 @@ class PrepareGameWorldTests(unittest.TestCase):
 
             ours_bytes = ours_patch.encode("utf-8")
             native_bytes = native_patch.encode("utf-8")
-            (patch_dir / "ours.patch").write_bytes(ours_bytes)
-            (patch_dir / "native.patch").write_bytes(native_bytes)
+            # Write CRLF working copies while pinning canonical LF digests.
+            (patch_dir / "ours.patch").write_bytes(
+                ours_bytes.replace(b"\n", b"\r\n")
+            )
+            (patch_dir / "native.patch").write_bytes(
+                native_bytes.replace(b"\n", b"\r\n")
+            )
             manifest = {
                 "schema_version": 1,
                 "upstream_commit": pinned,
@@ -231,6 +238,16 @@ class PrepareGameWorldTests(unittest.TestCase):
             self.assertTrue(
                 (native_out / "catalog/games/35_columns.yaml").is_file()
             )
+
+            # Verify tampered patch content is still rejected.
+            (patch_dir / "ours.patch").write_bytes(
+                ours_bytes + b"\n# tampered\n"
+            )
+            with self.assertRaises(ValueError):
+                prepare_gameworld.verify_patch(
+                    patch_dir, manifest["modes"]["ours"]
+                )
+            (patch_dir / "ours.patch").write_bytes(ours_bytes)
 
             # Verify collision guard rejects overlaying an existing file.
             manifest["modes"]["ours"]["overlay_files"].append("main.py")

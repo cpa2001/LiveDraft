@@ -139,6 +139,11 @@ class PatchFileSection:
     deletions: int
 
 
+def canonical_patch_bytes(data: bytes) -> bytes:
+    """Return LF patch bytes; Git may rewrite newlines on checkout."""
+    return data.replace(b"\r\n", b"\n")
+
+
 def classify_path(rel_path: str) -> str:
     """Map an upstream vLLM relative path to its LiveDraft subsystem."""
     for subsystem, prefixes in SUBSYSTEM_RULES:
@@ -165,30 +170,51 @@ def get_livedraft_manifest_entry(
 def verify_manifest_integrity(
     manifest_path: pathlib.Path = MANIFEST_PATH,
     patch_path: pathlib.Path = DEFAULT_PATCH_PATH,
+    *,
+    canonical_bytes: bytes | None = None,
 ) -> dict:
-    """Verify patch SHA256, byte size, and tracked file list against manifest."""
+    """Verify patch SHA256, byte size, and tracked file list against manifest.
+
+    Digests are computed on LF canonical bytes so a Git CRLF checkout still
+    matches the pin. Invalid UTF-8 fails closed with an error entry instead of
+    raising ``UnicodeDecodeError``.
+    """
     entry = get_livedraft_manifest_entry(manifest_path)
-    raw = patch_path.read_bytes()
+    raw = canonical_patch_bytes(
+        patch_path.read_bytes()
+        if canonical_bytes is None
+        else canonical_bytes
+    )
     actual_sha = hashlib.sha256(raw).hexdigest()
     actual_bytes = len(raw)
-    sections = parse_patch(raw.decode("utf-8"))
-    actual_files = sorted(sec.path for sec in sections)
-    expected_files = sorted(entry["changed_tracked_files"])
 
     errors: list[str] = []
     if actual_sha != entry["patch_sha256"]:
         errors.append(
-            f"SHA256 mismatch: expected {entry['patch_sha256']}, got {actual_sha}"
+            f"SHA256 mismatch: expected {entry['patch_sha256']}, "
+            f"got {actual_sha}"
         )
     if actual_bytes != entry["patch_bytes"]:
         errors.append(
-            f"Byte size mismatch: expected {entry['patch_bytes']}, got {actual_bytes}"
+            f"Byte size mismatch: expected {entry['patch_bytes']}, "
+            f"got {actual_bytes}"
         )
-    if actual_files != expected_files:
-        errors.append(
-            f"Tracked file list mismatch: manifest has {len(expected_files)}, "
-            f"patch has {len(actual_files)}"
-        )
+
+    try:
+        patch_text = raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        errors.append(f"Patch is not valid UTF-8: {exc}")
+        actual_files: list[str] = []
+    else:
+        sections = parse_patch(patch_text)
+        actual_files = sorted(sec.path for sec in sections)
+        expected_files = sorted(entry["changed_tracked_files"])
+        if actual_files != expected_files:
+            errors.append(
+                "Tracked file list mismatch: "
+                f"manifest has {len(expected_files)}, "
+                f"patch has {len(actual_files)}"
+            )
     return {
         "ok": not errors,
         "upstream_commit": entry["upstream_commit"],
@@ -261,17 +287,33 @@ def render_patch(sections: list[PatchFileSection]) -> str:
     return "".join(sec.content for sec in sections)
 
 
+def _git_bytes(
+    vllm_dir: pathlib.Path,
+    *args: str,
+    input_bytes: bytes | None = None,
+) -> subprocess.CompletedProcess[bytes]:
+    """Run git in ``vllm_dir`` using binary pipes (no newline rewriting)."""
+    return subprocess.run(
+        ["git", "-C", str(vllm_dir), *args],
+        input=input_bytes,
+        capture_output=True,
+        check=False,
+    )
+
+
 def _git(
     vllm_dir: pathlib.Path,
     *args: str,
     input_text: str | None = None,
 ) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        ["git", "-C", str(vllm_dir), *args],
-        input=input_text,
-        text=True,
-        capture_output=True,
-        check=False,
+    """Run git in ``vllm_dir`` with exact UTF-8 LF stdin and decoded output."""
+    input_bytes = None if input_text is None else input_text.encode("utf-8")
+    proc = _git_bytes(vllm_dir, *args, input_bytes=input_bytes)
+    return subprocess.CompletedProcess(
+        args=proc.args,
+        returncode=proc.returncode,
+        stdout=proc.stdout.decode("utf-8", errors="replace"),
+        stderr=proc.stderr.decode("utf-8", errors="replace"),
     )
 
 
@@ -314,8 +356,9 @@ def check_compatibility(
     desc_proc = _git(vllm_dir, "describe", "--tags", "--always")
     head_describe = desc_proc.stdout.strip() if desc_proc.returncode == 0 else ""
 
+    canonical = canonical_patch_bytes(patch_path.read_bytes())
     sections = filter_patch(
-        parse_patch(patch_path.read_text(encoding="utf-8")), profile
+        parse_patch(canonical.decode("utf-8")), profile
     )
     file_results: list[dict] = []
     for sec in sections:
@@ -330,7 +373,16 @@ def check_compatibility(
                 }
             )
             continue
-        exact = _git(vllm_dir, "apply", "--check", "-", input_text=sec.content)
+        sec_bytes = sec.content.encode("utf-8")
+        exact = _git_bytes(
+            vllm_dir,
+            "-c",
+            "core.autocrlf=false",
+            "apply",
+            "--check",
+            "-",
+            input_bytes=sec_bytes,
+        )
         if exact.returncode == 0:
             file_results.append(
                 {
@@ -341,14 +393,17 @@ def check_compatibility(
                 }
             )
             continue
+        exact_err = exact.stderr.decode("utf-8", errors="replace").strip()
         if three_way:
-            fuzzy = _git(
+            fuzzy = _git_bytes(
                 vllm_dir,
+                "-c",
+                "core.autocrlf=false",
                 "apply",
                 "--check",
                 "--3way",
                 "-",
-                input_text=sec.content,
+                input_bytes=sec_bytes,
             )
             if fuzzy.returncode == 0:
                 file_results.append(
@@ -360,9 +415,11 @@ def check_compatibility(
                     }
                 )
                 continue
-            detail = (fuzzy.stderr or exact.stderr).strip().splitlines()[0]
+            fuzzy_err = fuzzy.stderr.decode("utf-8", errors="replace").strip()
+            err_text = fuzzy_err or exact_err
+            detail = err_text.splitlines()[0] if err_text else ""
         else:
-            detail = exact.stderr.strip().splitlines()[0] if exact.stderr else ""
+            detail = exact_err.splitlines()[0] if exact_err else ""
         file_results.append(
             {
                 "path": sec.path,
@@ -398,6 +455,34 @@ def check_compatibility(
     }
 
 
+def apply_verified_patch_bytes(
+    vllm_dir: pathlib.Path,
+    canonical: bytes,
+    *,
+    profile: str = "full",
+    three_way: bool = False,
+    dry_run: bool = False,
+    patch_name: str = "livedraft.patch",
+) -> None:
+    """Apply already-verified canonical LF patch bytes to ``vllm_dir``."""
+    canonical = canonical_patch_bytes(canonical)
+    sections = filter_patch(parse_patch(canonical.decode("utf-8")), profile)
+    patch_bytes = render_patch(sections).encode("utf-8")
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_path = pathlib.Path(tmp) / patch_name
+        tmp_path.write_bytes(patch_bytes)
+        base_flags = ["-c", "core.autocrlf=false", "apply"]
+        if three_way:
+            base_flags.append("--3way")
+        steps = (("--check",),) if dry_run else (("--check",), ())
+        for extra in steps:
+            flags = [*base_flags, *extra, str(tmp_path)]
+            proc = _git_bytes(vllm_dir.resolve(), *flags)
+            if proc.returncode != 0:
+                stderr = proc.stderr.decode("utf-8", errors="replace").strip()
+                raise RuntimeError(f"git {' '.join(flags)} failed:\n{stderr}")
+
+
 def apply_patch(
     vllm_dir: pathlib.Path,
     profile: str = "full",
@@ -405,33 +490,29 @@ def apply_patch(
     dry_run: bool = False,
     patch_path: pathlib.Path = DEFAULT_PATCH_PATH,
     manifest_path: pathlib.Path = MANIFEST_PATH,
+    canonical_bytes: bytes | None = None,
 ) -> None:
     """Apply the full or profile-filtered LiveDraft patch to ``vllm_dir``."""
-    integrity = verify_manifest_integrity(manifest_path, patch_path)
+    canonical = canonical_patch_bytes(
+        patch_path.read_bytes()
+        if canonical_bytes is None
+        else canonical_bytes
+    )
+    integrity = verify_manifest_integrity(
+        manifest_path, patch_path, canonical_bytes=canonical
+    )
     if not integrity["ok"]:
         raise ValueError(
             "Manifest integrity check failed: " + "; ".join(integrity["errors"])
         )
-    sections = filter_patch(
-        parse_patch(patch_path.read_text(encoding="utf-8")), profile
+    apply_verified_patch_bytes(
+        vllm_dir,
+        canonical,
+        profile=profile,
+        three_way=three_way,
+        dry_run=dry_run,
+        patch_name=patch_path.name,
     )
-    patch_text = render_patch(sections)
-    with tempfile.NamedTemporaryFile(
-        mode="w", suffix=".patch", encoding="utf-8", delete=True
-    ) as tmp:
-        tmp.write(patch_text)
-        tmp.flush()
-        flags = ["apply"]
-        if dry_run:
-            flags.append("--check")
-        if three_way:
-            flags.append("--3way")
-        flags.append(tmp.name)
-        proc = _git(vllm_dir.resolve(), *flags)
-        if proc.returncode != 0:
-            raise RuntimeError(
-                f"git {' '.join(flags)} failed:\n{proc.stderr.strip()}"
-            )
 
 
 def export_rebased_patch(
@@ -447,12 +528,12 @@ def export_rebased_patch(
         raise RuntimeError(f"Not a git repository: {vllm_dir}")
     upstream_commit = head.stdout.strip()
 
-    diff_proc = _git(vllm_dir, "diff", "--binary", "HEAD")
+    diff_proc = _git_bytes(vllm_dir, "diff", "--binary", "HEAD")
     if diff_proc.returncode != 0 or not diff_proc.stdout.strip():
         raise RuntimeError("No tracked diff found against HEAD in vllm_dir")
 
-    patch_bytes = diff_proc.stdout.encode("utf-8")
-    sections = parse_patch(diff_proc.stdout)
+    patch_bytes = diff_proc.stdout
+    sections = parse_patch(patch_bytes.decode("utf-8", errors="replace"))
     tracked_files = sorted(sec.path for sec in sections)
     patch_sha = hashlib.sha256(patch_bytes).hexdigest()
 
@@ -480,7 +561,14 @@ def export_rebased_patch(
 
 def _print_inspect(as_json: bool) -> int:
     integrity = verify_manifest_integrity()
-    sections = parse_patch(DEFAULT_PATCH_PATH.read_text(encoding="utf-8"))
+    try:
+        patch_text = canonical_patch_bytes(
+            DEFAULT_PATCH_PATH.read_bytes()
+        ).decode("utf-8")
+    except UnicodeDecodeError:
+        sections: list[PatchFileSection] = []
+    else:
+        sections = parse_patch(patch_text)
     by_sub: dict[str, list[dict]] = {}
     for sec in sections:
         by_sub.setdefault(sec.subsystem, []).append(

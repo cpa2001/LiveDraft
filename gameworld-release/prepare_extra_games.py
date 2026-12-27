@@ -27,6 +27,11 @@ def load_manifest(
     )
 
 
+def canonical_lf_bytes(data: bytes) -> bytes:
+    """Return LF canonical bytes; Git may rewrite newlines on checkout."""
+    return data.replace(b"\r\n", b"\n")
+
+
 def load_game_api_template(
     patch_root: pathlib.Path,
     manifest: dict[str, Any],
@@ -38,7 +43,7 @@ def load_game_api_template(
     tmpl_path = patch_root / rel
     if not tmpl_path.is_file():
         raise FileNotFoundError(f"Template missing: {tmpl_path}")
-    data = tmpl_path.read_bytes()
+    data = canonical_lf_bytes(tmpl_path.read_bytes())
     digest = hashlib.sha256(data).hexdigest()
     if digest != manifest.get("game_api_sha256"):
         raise ValueError("game_api template SHA256 does not match manifest")
@@ -48,25 +53,60 @@ def load_game_api_template(
     return text
 
 
-def verify_patch(
+def load_verified_patch(
     patch_root: pathlib.Path,
     entry: dict[str, Any],
-) -> pathlib.Path:
-    """Verify patch size and SHA256 digest against the manifest entry."""
+) -> tuple[pathlib.Path, bytes]:
+    """Verify patch size/SHA256 on LF canonical bytes and return them."""
     patch_name = entry.get("patch")
     if not isinstance(patch_name, str) or not patch_name:
         raise ValueError("Manifest game entry is missing a patch filename")
     patch_path = patch_root / patch_name
     if not patch_path.is_file():
         raise FileNotFoundError(f"Patch file does not exist: {patch_path}")
-    data = patch_path.read_bytes()
+    data = canonical_lf_bytes(patch_path.read_bytes())
     expected_bytes = entry.get("patch_bytes")
     if expected_bytes is not None and len(data) != int(expected_bytes):
         raise ValueError("Extra-game patch byte size does not match manifest")
     digest = hashlib.sha256(data).hexdigest()
     if digest != entry.get("patch_sha256"):
         raise ValueError("Extra-game patch SHA256 does not match manifest")
+    return patch_path, data
+
+
+def verify_patch(
+    patch_root: pathlib.Path,
+    entry: dict[str, Any],
+) -> pathlib.Path:
+    """Verify patch size and SHA256 digest against the manifest entry."""
+    patch_path, _ = load_verified_patch(patch_root, entry)
     return patch_path
+
+
+def apply_canonical_patch(
+    target: pathlib.Path,
+    canonical: bytes,
+    patch_name: str,
+) -> None:
+    """Apply canonical LF patch bytes to ``target`` with ``git apply``."""
+    canonical = canonical_lf_bytes(canonical)
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_patch = pathlib.Path(tmp) / patch_name
+        tmp_patch.write_bytes(canonical)
+        for options in (("--check",), ()):
+            subprocess.run(
+                [
+                    "git",
+                    "-C",
+                    str(target),
+                    "-c",
+                    "core.autocrlf=false",
+                    "apply",
+                    *options,
+                    str(tmp_patch),
+                ],
+                check=True,
+            )
 
 
 def _validate_relative(rel: str) -> pathlib.PurePosixPath:
@@ -276,7 +316,7 @@ def prepare_games(
 
     api_template = load_game_api_template(patch_root, manifest)
     verified_patches = {
-        game_id: verify_patch(patch_root, catalog[game_id])
+        game_id: load_verified_patch(patch_root, catalog[game_id])
         for game_id in selected
     }
 
@@ -294,7 +334,7 @@ def prepare_games(
         tmp_root = pathlib.Path(tmp)
         for game_id in selected:
             entry = catalog[game_id]
-            patch_path = verified_patches[game_id]
+            patch_path, patch_bytes = verified_patches[game_id]
             work = tmp_root / game_id
             commit = str(entry["commit"])
             if upstream_dir is not None:
@@ -302,20 +342,7 @@ def prepare_games(
             else:
                 _checkout_remote(str(entry["repository"]), work, commit)
 
-            for options in (("--check",), ()):
-                subprocess.run(
-                    [
-                        "git",
-                        "-C",
-                        str(work),
-                        "-c",
-                        "core.autocrlf=false",
-                        "apply",
-                        *options,
-                        str(patch_path),
-                    ],
-                    check=True,
-                )
+            apply_canonical_patch(work, patch_bytes, patch_path.name)
 
             dest = (bench_root / game_id).resolve()
             dest.relative_to(bench_root)
